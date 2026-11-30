@@ -178,3 +178,34 @@ main>aside{grid-row:5}
  .onboardBody{max-height:62dvh}
  .onboardPanel .onboardHeader{padding:5px}
 }
+
+/* 2.12.43 — viewport-first layout; no reserved empty grid rows. */
+main{grid-template-rows:auto auto auto auto auto minmax(280px,1fr) auto;grid-template-columns:minmax(0,1fr) 310px}
+main>.versionStatus{grid-row:3}
+main>.trainTypeFilters{grid-row:4}
+main>.stats{grid-row:5}
+main>#map,main>aside{grid-row:6;min-height:0}
+main>footer{grid-row:7}
+main>.otaStatus{position:fixed;bottom:40px;left:12px;right:12px;z-index:1200;background:#102943;padding:8px;margin:0;border-radius:8px;pointer-events:none}
+.trainList>summary{cursor:pointer;font-weight:700;padding:5px 2px}
+@media(max-width:750px){
+ html,body,#root{height:100%;min-height:0}
+ main{display:flex;flex-direction:column;height:100dvh;min-height:0;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom,0px)}
+ main>header,main>nav,main>.versionStatus,main>.trainTypeFilters,main>.stats,main>aside,main>footer{flex:0 0 auto}
+ main>header{min-height:0;padding:6px 10px;gap:4px}
+ header>div:first-child>small{display:none}
+ .sourceBox{padding-left:0;min-width:0}
+ nav{padding:5px 8px;gap:5px}
+ nav input{height:40px}
+ nav .refresh,nav .alertsButton{min-height:40px;min-width:0;flex:1 1 30%;width:auto}
+ nav>button{font-size:12px;padding:6px 8px;min-height:40px}
+ main>.versionStatus{padding:4px 8px;gap:3px;font-size:11px}
+ main>.trainTypeFilters{min-height:0;padding:4px 8px;gap:5px}
+ .trainTypeFilters button{min-width:38px;min-height:38px;padding:4px 8px}
+ .stats div{padding:5px 8px}
+ .stats b{font-size:16px}
+ .stats small{font-size:10px}
+ main>#map{flex:1 0 240px;height:auto;min-height:240px;width:100%}
+ main>aside{padding:2px 10px;max-height:30dvh;overflow:auto}
+ main>footer{padding:4px 8px;font-size:9px;line-height:1.2}
+}
