@@ -1,7 +1,7 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.12.43",
-  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.43/rjp-train-live-ota-2.12.43.zip",
-  "notes": "OTA 2.12.43 — identificação CP por cores U, R, IR, IC, AP, SUD e FT",
-  "checksum": "dcffc3a327f5765c871e919abcd32123da28310e7c033546ae1558b5155a1562"
+  "version": "2.12.44",
+  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.44/rjp-train-live-ota-2.12.44.zip",
+  "notes": "OTA 2.12.44 — identificação CP por cores U, R, IR, IC, AP, SUD e FT",
+  "checksum": "f0a18544cf8427f9994551dbd81635022d25b95805c167a13a58d0c768c9cdd2"
 }
