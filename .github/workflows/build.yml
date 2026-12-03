@@ -22,6 +22,8 @@ jobs:
           node-version: '22'
       - name: Instalar dependencias
         run: npm install
+      - name: Testar funcionalidades
+        run: npm test
       - name: Compilar WebApp
         env:
           VITE_API_URL: ${{ vars.RJP_API_URL }}
@@ -91,16 +93,25 @@ jobs:
           fi
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's#android:roundIcon="@mipmap/ic_launcher_round"#android:roundIcon="@mipmap/ic_launcher"#g' "$MANIFEST"
-      - name: Garantir permissao de notificacoes
+      - name: Garantir permissoes de notificacoes e localizacao
         run: |
           python3 - <<'PYANDROID'
           from pathlib import Path
           p = Path('android/app/src/main/AndroidManifest.xml')
           s = p.read_text()
-          perm = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
-          if perm not in s:
-              s = s.replace('<application', perm + '\n    <application', 1)
+          import xml.etree.ElementTree as ET
+          ns = 'http://schemas.android.com/apk/res/android'
+          for name in ('POST_NOTIFICATIONS', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'):
+              full = 'android.permission.' + name
+              root = ET.fromstring(s)
+              if not any(el.get('{'+ns+'}name') == full for el in root.findall('uses-permission')):
+                  perm = '<uses-permission android:name="' + full + '" />'
+                  s = s.replace('<application', perm + '\n    <application', 1)
           p.write_text(s)
+          root = ET.fromstring(s)
+          for name in ('ACCESS_COARSE_LOCATION','ACCESS_FINE_LOCATION'):
+              assert any(el.get('{'+ns+'}name')=='android.permission.'+name for el in root.findall('uses-permission'))
+          print('Permissoes Android de localizacao verificadas')
           PYANDROID
       - name: Configurar assinatura Release permanente
         if: github.event_name != 'pull_request'
@@ -140,7 +151,7 @@ jobs:
           s, n = re.subn(r'\bversionCode\s+\d+', f'versionCode {version_code}', s, count=1)
           if n != 1:
               raise RuntimeError('versionCode nao encontrado')
-          s, n = re.subn(r'\bversionName\s+["\'][^"\']+["\']', 'versionName "2.12.0"', s, count=1)
+          s, n = re.subn(r'\bversionName\s+["\'][^"\']+["\']', 'versionName "2.12.45"', s, count=1)
           if n != 1:
               raise RuntimeError('versionName nao encontrado')
           p.write_text(s)
