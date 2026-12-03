@@ -32,3 +32,13 @@ export function validOnboardPosition(coords){
   const lat=Number(coords.latitude),lon=Number(coords.longitude);
   return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180;
 }
+
+// Screen visibility and GPS following are independent of the onboard session.
+export function onboardViewTransition(view,action){
+  switch(action){
+    case 'map': return {expanded:false,following:true};
+    case 'details': return {...view,expanded:true};
+    case 'toggleFollow': return {...view,following:!view.following};
+    default: return view;
+  }
+}

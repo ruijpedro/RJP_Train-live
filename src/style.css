@@ -209,3 +209,7 @@ main>.otaStatus{position:fixed;bottom:40px;left:12px;right:12px;z-index:1200;bac
  main>aside{padding:2px 10px;max-height:30dvh;overflow:auto}
  main>footer{padding:4px 8px;font-size:9px;line-height:1.2}
 }
+
+/* Onboard details are collapsible; the compact session remains visible over the map. */
+.onboardBackToMap{background:#16774f;min-height:44px!important;width:100%;text-align:center}
+.onboardCompactStatus{display:block;color:#a8e7c7;font-size:11px;line-height:1.35;margin-top:3px;font-weight:600;overflow-wrap:anywhere}

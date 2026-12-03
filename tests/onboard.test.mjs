@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onboardTrainId,onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition} from '../src/onboard.js';
+import {onboardTrainId,onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition} from '../src/onboard.js';
 
 const train={
   trainNumber:'6450',lastStation:'Leiria',delayMinutes:5,
@@ -35,4 +35,16 @@ test('A bordo: speed conversion and location validation',()=>{
   assert.equal(validOnboardPosition({latitude:39.7,longitude:-8.8}),true);
   assert.equal(validOnboardPosition({latitude:999,longitude:-8.8}),false);
   assert.equal(validOnboardPosition(null),false);
+});
+
+test('A bordo: returning to map enables follow; opening details preserves follow',()=>{
+  const initial={expanded:true,following:false};
+  const map=onboardViewTransition(initial,'map');
+  assert.deepEqual(map,{expanded:false,following:true});
+  const details=onboardViewTransition(map,'details');
+  assert.deepEqual(details,{expanded:true,following:true});
+  const paused=onboardViewTransition(details,'toggleFollow');
+  assert.deepEqual(paused,{expanded:true,following:false});
+  assert.deepEqual(onboardViewTransition(paused,'map'),map);
+  assert.deepEqual(initial,{expanded:true,following:false});
 });

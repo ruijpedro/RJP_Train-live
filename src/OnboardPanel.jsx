@@ -1,16 +1,16 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition} from './onboard.js';
+import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition} from './onboard.js';
 
-export default function OnboardPanel({train,onEnd,onPosition,onCenter,onRequestNotification,onNotify}){
-  const [expanded,setExpanded]=useState(true);
+export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,onRequestNotification,onNotify}){
+  const [view,setView]=useState({expanded:true,following:false});
+  const viewRef=useRef(view);
+  const {expanded,following}=view;
   const [gps,setGps]=useState({state:'requesting'});
   const [destination,setDestination]=useState('');
   const [lead,setLead]=useState(5);
   const [notifyEnabled,setNotifyEnabled]=useState(false);
   const [warning,setWarning]=useState('');
   const notifiedRef=useRef('');
-  const followRef=useRef(false);
-  const [following,setFollowing]=useState(false);
   const [now,setNow]=useState(()=>new Date());
   const stations=useMemo(()=>onboardStops(train),[train]);
   const progress=onboardProgress(train);
@@ -33,9 +33,9 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onRequestN
           accuracy:coords.accuracy,speed:gpsSpeedKmh(coords.speed),timestamp:p.timestamp};
         setGps(next);
         onPosition(next);
-        if(followRef.current)onCenter(next);
+        if(viewRef.current.following)onCenter(next);
       },
-      e=>{if(alive)setGps({state:'error',message:e.code===1?'Permissão de localização recusada.':e.code===2?'Sem sinal GPS.':'GPS não respondeu.'})},
+      e=>{if(alive){setGps({state:'error',message:e.code===1?'Permissão de localização recusada.':e.code===2?'Sem sinal GPS.':'GPS não respondeu.'});onPosition(null)}},
       {enableHighAccuracy:true,maximumAge:10000,timeout:20000}
     );
     return()=>{alive=false;navigator.geolocation.clearWatch(id);onPosition(null)};
@@ -59,14 +59,25 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onRequestN
     gps.state==='requesting'?'A obter GPS do telemóvel…':
     (gps.message||'GPS indisponível');
   const nextStation=progress.next||'Indisponível';
+  function changeView(action){
+    const next=onboardViewTransition(viewRef.current,action);
+    viewRef.current=next;
+    setView(next);
+    if(action==='map')onShowMap();
+    if((action==='map'||action==='toggleFollow')&&next.following&&validPosition)onCenter(validPosition);
+  }
 
   return <section className={'onboardPanel'+(expanded?' onboardExpanded':'')} aria-label="Estou a bordo">
     <header className="onboardHeader">
-      <button type="button" className="onboardCollapse" onClick={()=>setExpanded(v=>!v)}
-        aria-expanded={expanded}>🚆 A bordo · {String(train?.trainNumber??train?.number??train?.id??'Comboio')} {expanded?'▾':'▴'}</button>
+      <button type="button" className="onboardCollapse" onClick={()=>changeView(expanded?'map':'details')}
+        aria-expanded={expanded} aria-label={expanded?'Voltar ao mapa e seguir comboio':'Abrir detalhes da viagem a bordo'}>
+        🚆 A bordo · {String(train?.trainNumber??train?.number??train?.id??'Comboio')} {expanded?'▾':'▴'}
+        {!expanded&&<small className="onboardCompactStatus" role="status">{following?(validPosition?'GPS · A seguir':positionLabel):(validPosition?'GPS ativo · Seguimento pausado':positionLabel+' · Seguimento pausado')} · Detalhes</small>}
+      </button>
       <button type="button" className="onboardEnd" onClick={onEnd}>Terminar</button>
     </header>
     {expanded&&<div className="onboardBody">
+      <button type="button" className="onboardBackToMap" onClick={()=>changeView('map')}>← Voltar ao mapa · Seguir comboio</button>
       <div className="onboardNext"><small>Próxima estação (segundo a fonte)</small><strong>{nextStation}</strong></div>
       <div className="onboardProgress" role="progressbar" aria-label="Percurso estimado" aria-valuemin={0}
         aria-valuemax={100} aria-valuenow={progress.percent??undefined}>
@@ -88,7 +99,7 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onRequestN
         <small>Localização usada apenas neste dispositivo. Não enviada para o servidor.</small></div>
       <div className="onboardMapActions"><button type="button" className="onboardCenter" disabled={!validPosition}
         onClick={()=>onCenter(validPosition)}>◎ Centrar no meu GPS</button>
-        <button type="button" className="onboardCenter" onClick={()=>{followRef.current=!followRef.current;setFollowing(followRef.current);if(followRef.current&&validPosition)onCenter(validPosition)}}>{following?'■ Parar seguimento':'▶ Seguir no mapa'}</button></div>
+        <button type="button" className="onboardCenter" onClick={()=>changeView('toggleFollow')}>{following?'■ Parar seguimento':'▶ Seguir no mapa'}</button></div>
       <div className="onboardAlert"><label>Pré-aviso de saída
         <select value={lead} onChange={e=>setLead(Number(e.target.value))}>
           {[3,5,10,15].map(n=><option key={n} value={n}>{n} min antes</option>)}
