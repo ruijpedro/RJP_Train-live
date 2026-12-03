@@ -1,7 +1,7 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.12.44",
-  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.44/rjp-train-live-ota-2.12.44.zip",
-  "notes": "OTA 2.12.44 — identificação CP por cores U, R, IR, IC, AP, SUD e FT",
-  "checksum": "f0a18544cf8427f9994551dbd81635022d25b95805c167a13a58d0c768c9cdd2"
+  "version": "2.12.46",
+  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.46/rjp-train-live-ota-2.12.46.zip",
+  "notes": "OTA 2.12.46 — seguimento a bordo compatível com APK anteriores",
+  "checksum": "53538d090d82950ed804f0a3071619587618ef7262dbe5ecc59fa62ef5f86dcd"
 }
