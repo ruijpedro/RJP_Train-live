@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onboardTrainId,onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition} from '../src/onboard.js';
+import {onboardTrainId,onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition} from '../src/onboard.js';
 
 const train={
   trainNumber:'6450',lastStation:'Leiria',delayMinutes:5,
@@ -47,4 +47,15 @@ test('A bordo: returning to map enables follow; opening details preserves follow
   assert.deepEqual(paused,{expanded:true,following:false});
   assert.deepEqual(onboardViewTransition(paused,'map'),map);
   assert.deepEqual(initial,{expanded:true,following:false});
+});
+
+test('A bordo: feed fallback rejects stale and invalid coordinates',()=>{
+  const now=Date.now(), train={latitude:39.7,longitude:-8.8,positionKind:'cp-estimated'};
+  assert.deepEqual(onboardFeedPosition(train,now,now),{latitude:39.7,longitude:-8.8,kind:'feed',estimated:true});
+  assert.equal(onboardFeedPosition(train,now-120001,now),null);
+  assert.equal(onboardFeedPosition(train,null,now),null);
+  assert.equal(onboardFeedPosition({...train,positionTimestamp:now-120001},now,now),null);
+  assert.equal(onboardFeedPosition({...train,latitude:null},now,now),null);
+  assert.equal(onboardFeedPosition({...train,latitude:0},now,now),null);
+  assert.equal(onboardTrainId({type:'FT',id:'FT:123',vehicleId:'123'}),'FT:123');
 });

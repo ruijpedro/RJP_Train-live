@@ -2,9 +2,9 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Capacitor} from '@capacitor/core';
 import {Geolocation} from '@capacitor/geolocation';
 import {startOnboardLocationWatch,onboardLocationError} from './onboard-location.js';
-import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition} from './onboard.js';
+import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition} from './onboard.js';
 
-export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,onRequestNotification,onNotify}){
+export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCenter,onShowMap,onRequestNotification,onNotify}){
   const [view,setView]=useState({expanded:true,following:false});
   const viewRef=useRef(view);
   const {expanded,following}=view;
@@ -20,7 +20,14 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,
   const progress=onboardProgress(train);
   const selected=stations.find(s=>s.station===destination);
   const remaining=destination?onboardArrivalMinutes(destination,train,now):null;
-  const validPosition=gps.state==='ready'&&validOnboardPosition(gps)?gps:null;
+  const validPosition=gps.state==='ready'&&validOnboardPosition(gps)&&Number.isFinite(gps.timestamp)&&Date.now()-gps.timestamp<=120000?gps:null;
+  const sourcePoint=useMemo(()=>onboardFeedPosition(train,feedReceivedAt,Number(now)),[train,feedReceivedAt,now]);
+  const trackingPoint=validPosition||sourcePoint;
+  const sourceLabel=sourcePoint?(sourcePoint.estimated?'Posição estimada do comboio':'Posição do comboio · fonte de dados'):'Sem posição recente do comboio';
+  useEffect(()=>{
+    onPosition(trackingPoint||null);
+    if(following&&trackingPoint)onCenter(trackingPoint);
+  },[trackingPoint,following]);
 
   useEffect(()=>{
     let alive=true,precise=null;
@@ -30,26 +37,23 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,
       const coords=p.coords;
       const next={state:'ready',latitude:coords.latitude,longitude:coords.longitude,
         accuracy:coords.accuracy,speed:gpsSpeedKmh(coords.speed),timestamp:p.timestamp,precise};
-      setGps(next);onPosition(next);
-      if(viewRef.current.following)onCenter(next);
+      setGps(next);
     }
     function onError(error){
       if(!alive)return;
-      setGps({state:'error',message:onboardLocationError(error)});onPosition(null);
+      setGps({state:'error',message:onboardLocationError(error)});
     }
-    if(Capacitor.isNativePlatform()){
-      if(!Capacitor.isPluginAvailable('Geolocation')){
-        setGps({state:'error',message:'GPS nativo indisponível. Instala a nova APK RJP Train Live com suporte de localização.'});
-        return;
-      }
+    if(Capacitor.isNativePlatform()&&Capacitor.isPluginAvailable('Geolocation')){
       const session=startOnboardLocationWatch(Geolocation,{onFix,onError,onPermission:p=>{precise=p.precise;}});
       return()=>{alive=false;session.stop();onPosition(null)};
     }
     if(!('geolocation' in navigator)){
       setGps({state:'unavailable',message:'GPS indisponível neste dispositivo.'});return;
     }
-    const id=navigator.geolocation.watchPosition(onFix,onError,{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
-    return()=>{alive=false;navigator.geolocation.clearWatch(id);onPosition(null)};
+    let id;
+    try{id=navigator.geolocation.watchPosition(onFix,onError,{enableHighAccuracy:true,maximumAge:10000,timeout:20000});}
+    catch(error){onError(error);}
+    return()=>{alive=false;if(id!==undefined)navigator.geolocation.clearWatch(id);onPosition(null)};
   },[gpsAttempt]);
 
   useEffect(()=>{const id=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(id)},[]);
@@ -68,14 +72,14 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,
   const positionLabel=validPosition?
     `${gps.precise===false?'Localização aproximada':'GPS do telemóvel'} · precisão ±${Math.round(gps.accuracy||0)} m`:
     gps.state==='requesting'?'A obter GPS do telemóvel…':
-    (gps.message||'GPS indisponível');
+    (gps.state==='ready'?'GPS do telemóvel sem atualização recente':gps.message||'GPS indisponível');
   const nextStation=progress.next||'Indisponível';
   function changeView(action){
     const next=onboardViewTransition(viewRef.current,action);
     viewRef.current=next;
     setView(next);
     if(action==='map')onShowMap();
-    if((action==='map'||action==='toggleFollow')&&next.following&&validPosition)onCenter(validPosition);
+    if((action==='map'||action==='toggleFollow')&&next.following&&trackingPoint)onCenter(trackingPoint);
   }
 
   return <section className={'onboardPanel'+(expanded?' onboardExpanded':'')} aria-label="Estou a bordo">
@@ -83,7 +87,7 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,
       <button type="button" className="onboardCollapse" onClick={()=>changeView(expanded?'map':'details')}
         aria-expanded={expanded} aria-label={expanded?'Voltar ao mapa e seguir comboio':'Abrir detalhes da viagem a bordo'}>
         🚆 A bordo · {String(train?.trainNumber??train?.number??train?.id??'Comboio')} {expanded?'▾':'▴'}
-        {!expanded&&<small className="onboardCompactStatus" role="status">{following?(validPosition?'GPS · A seguir':positionLabel):(validPosition?'GPS ativo · Seguimento pausado':positionLabel+' · Seguimento pausado')} · Detalhes</small>}
+        {!expanded&&<small className="onboardCompactStatus" role="status">{following?(validPosition?'GPS · A seguir':sourcePoint?'A seguir · '+sourceLabel:sourceLabel):(validPosition?'GPS ativo · Seguimento pausado':'Seguimento pausado')} · Detalhes</small>}
       </button>
       <button type="button" className="onboardEnd" onClick={onEnd}>Terminar</button>
     </header>
@@ -106,13 +110,14 @@ export default function OnboardPanel({train,onEnd,onPosition,onCenter,onShowMap,
         <span>{remaining===null?'Contagem indisponível':`Faltam aproximadamente ${remaining} min`}</span>
         <small>ETA da fonte/horário; pode mudar. Não confirma paragem nem circulação.</small></div>}
       <div className="onboardGps"><b>📍 {positionLabel}</b>
+        {!validPosition&&<span>{sourceLabel}{sourcePoint?' · acompanhamento sem GPS do telemóvel':''}</span>}
         <span>Velocidade do telemóvel: {validPosition&&gps.speed!==null?gps.speed+' km/h':'indisponível'}</span>
-        <small>Localização usada apenas neste dispositivo. Não enviada para o servidor.</small>
+        <small>Localização do telemóvel usada apenas neste dispositivo. Não enviada para o servidor. Sem GPS do telemóvel, o mapa acompanha a fonte do comboio, quando disponível.</small>
         {gps.precise===false&&<small>Para seguir o comboio com maior precisão, ativa a localização exata nas permissões do Android.</small>}
         {gps.state!=='ready'&&gps.state!=='requesting'&&<button type="button" className="onboardCenter" onClick={()=>setGpsAttempt(n=>n+1)}>Autorizar localização / Tentar novamente</button>}
       </div>
-      <div className="onboardMapActions"><button type="button" className="onboardCenter" disabled={!validPosition}
-        onClick={()=>onCenter(validPosition)}>◎ Centrar no meu GPS</button>
+      <div className="onboardMapActions"><button type="button" className="onboardCenter" disabled={!trackingPoint}
+        onClick={()=>onCenter(trackingPoint)}>{validPosition?'◎ Centrar no meu GPS':'◎ Centrar no comboio'}</button>
         <button type="button" className="onboardCenter" onClick={()=>changeView('toggleFollow')}>{following?'■ Parar seguimento':'▶ Seguir no mapa'}</button></div>
       <div className="onboardAlert"><label>Pré-aviso de saída
         <select value={lead} onChange={e=>setLead(Number(e.target.value))}>
