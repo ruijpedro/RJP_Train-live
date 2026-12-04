@@ -1,7 +1,7 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.12.47",
-  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.47/rjp-train-live-ota-2.12.47.zip",
-  "notes": "OTA 2.12.47 — seleção da fonte e validação de posições a bordo",
-  "checksum": "831f35a0d2ce4aa1ed00f974fc975427e0270e582d4f33f0d37ec23ab456fe31"
+  "version": "2.12.48",
+  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.48/rjp-train-live-ota-2.12.48.zip",
+  "notes": "OTA 2.12.48 — qualidade, proveniência e atualidade da posição ferroviária",
+  "checksum": "2be8c21b58b80ae64fab2d67d00e32fe5f1190e0382dec13c05fa2416d108e29"
 }
