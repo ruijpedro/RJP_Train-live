@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/cp-direct-diagnostic.mjs'
       - 'tests/cp-direct-diagnostic.test.mjs'
+      - 'scripts/cp-public-assets-diagnostic.mjs'
+      - 'tests/cp-public-assets-diagnostic.test.mjs'
       - '.github/workflows/cp-direct-diagnostic-2-12-47.yml'
 permissions:
   contents: read
@@ -23,3 +25,6 @@ jobs:
         run: npm test
       - name: Probe public CP endpoints once
         run: node scripts/cp-direct-diagnostic.mjs
+
+      - name: Inspect public JS references without authentication
+        run: node scripts/cp-public-assets-diagnostic.mjs
