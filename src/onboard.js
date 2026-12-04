@@ -58,3 +58,13 @@ export function onboardFeedPosition(train,receivedAt,now=Date.now()){
   }
   return {latitude:lat,longitude:lon,kind:'feed',estimated:String(train.positionKind??'').includes('estimated')};
 }
+
+// Device fixes must be fresh. Do not silently use future or invalid timestamps.
+export function onboardDevicePosition(gps,now=Date.now()){
+  if(gps?.state!=='ready'||!validOnboardPosition(gps)||!Number.isFinite(gps.timestamp)||gps.timestamp>now+10000||now-gps.timestamp>120000)return null;
+  return gps;
+}
+// Manual train-feed mode never substitutes the passenger's location.
+export function chooseOnboardPosition(device,feed,mode='auto'){
+  return mode==='feed'?(feed||null):(device||feed||null);
+}

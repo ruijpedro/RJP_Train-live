@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onboardTrainId,onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition} from '../src/onboard.js';
+import {onboardTrainId,onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition,onboardDevicePosition,chooseOnboardPosition} from '../src/onboard.js';
 
 const train={
   trainNumber:'6450',lastStation:'Leiria',delayMinutes:5,
@@ -58,4 +58,18 @@ test('A bordo: feed fallback rejects stale and invalid coordinates',()=>{
   assert.equal(onboardFeedPosition({...train,latitude:null},now,now),null);
   assert.equal(onboardFeedPosition({...train,latitude:0},now,now),null);
   assert.equal(onboardTrainId({type:'FT',id:'FT:123',vehicleId:'123'}),'FT:123');
+});
+
+test('Device position freshness and manual feed selection',()=>{
+ const now=Date.now(),gps={state:'ready',latitude:39.7,longitude:-8.8,timestamp:now};
+ const feed={latitude:39.8,longitude:-8.7,kind:'feed',estimated:true};
+ assert.equal(onboardDevicePosition(gps,now),gps);
+ assert.equal(onboardDevicePosition({...gps,timestamp:now-120001},now),null);
+ assert.equal(onboardDevicePosition({...gps,timestamp:now+10001},now),null);
+ assert.equal(onboardDevicePosition({...gps,state:'error'},now),null);
+ assert.equal(chooseOnboardPosition(gps,feed),gps);
+ assert.equal(chooseOnboardPosition(null,feed),feed);
+ assert.equal(chooseOnboardPosition(gps,feed,'feed'),feed);
+ assert.equal(chooseOnboardPosition(gps,null,'feed'),null);
+ assert.equal(chooseOnboardPosition(null,null),null);
 });

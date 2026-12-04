@@ -1,0 +1,6 @@
+{
+  "version": "2.12.47",
+  "distribution": "all",
+  "compatibility": "native-optional",
+  "feature": "onboard-source-selection"
+}

@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Capacitor} from '@capacitor/core';
 import {Geolocation} from '@capacitor/geolocation';
 import {startOnboardLocationWatch,onboardLocationError} from './onboard-location.js';
-import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition} from './onboard.js';
+import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition,onboardDevicePosition,chooseOnboardPosition} from './onboard.js';
 
 export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCenter,onShowMap,onRequestNotification,onNotify}){
   const [view,setView]=useState({expanded:true,following:false});
@@ -10,6 +10,7 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
   const {expanded,following}=view;
   const [gps,setGps]=useState({state:'requesting'});
   const [gpsAttempt,setGpsAttempt]=useState(0);
+  const [sourceMode,setSourceMode]=useState('auto');
   const [destination,setDestination]=useState('');
   const [lead,setLead]=useState(5);
   const [notifyEnabled,setNotifyEnabled]=useState(false);
@@ -20,14 +21,19 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
   const progress=onboardProgress(train);
   const selected=stations.find(s=>s.station===destination);
   const remaining=destination?onboardArrivalMinutes(destination,train,now):null;
-  const validPosition=gps.state==='ready'&&validOnboardPosition(gps)&&Number.isFinite(gps.timestamp)&&Date.now()-gps.timestamp<=120000?gps:null;
-  const sourcePoint=useMemo(()=>onboardFeedPosition(train,feedReceivedAt,Number(now)),[train,feedReceivedAt,now]);
-  const trackingPoint=validPosition||sourcePoint;
+  const currentTime=Date.now();
+  const validPosition=onboardDevicePosition(gps,currentTime);
+  const sourcePoint=onboardFeedPosition(train,feedReceivedAt,currentTime);
+  const trackingPoint=chooseOnboardPosition(validPosition,sourcePoint,sourceMode);
+  const trackingDevice=!!trackingPoint&&trackingPoint===validPosition;
   const sourceLabel=sourcePoint?(sourcePoint.estimated?'Posição estimada do comboio':'Posição do comboio · fonte de dados'):'Sem posição recente do comboio';
+  const activeLabel=trackingDevice?(gps.precise===false?'GPS aproximado':'GPS do telemóvel'):sourceLabel;
+  const trackLat=trackingPoint?.latitude,trackLon=trackingPoint?.longitude,trackKind=trackingPoint?.kind,trackEstimated=trackingPoint?.estimated;
   useEffect(()=>{
     onPosition(trackingPoint||null);
     if(following&&trackingPoint)onCenter(trackingPoint);
-  },[trackingPoint,following]);
+  },[trackLat,trackLon,trackKind,trackEstimated,following]);
+  useEffect(()=>()=>onPosition(null),[]);
 
   useEffect(()=>{
     let alive=true,precise=null;
@@ -87,7 +93,7 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
       <button type="button" className="onboardCollapse" onClick={()=>changeView(expanded?'map':'details')}
         aria-expanded={expanded} aria-label={expanded?'Voltar ao mapa e seguir comboio':'Abrir detalhes da viagem a bordo'}>
         🚆 A bordo · {String(train?.trainNumber??train?.number??train?.id??'Comboio')} {expanded?'▾':'▴'}
-        {!expanded&&<small className="onboardCompactStatus" role="status">{following?(validPosition?'GPS · A seguir':sourcePoint?'A seguir · '+sourceLabel:sourceLabel):(validPosition?'GPS ativo · Seguimento pausado':'Seguimento pausado')} · Detalhes</small>}
+        {!expanded&&<small className="onboardCompactStatus" role="status">{following?(trackingPoint?'A seguir · '+activeLabel:activeLabel):'Seguimento pausado'} · Detalhes</small>}
       </button>
       <button type="button" className="onboardEnd" onClick={onEnd}>Terminar</button>
     </header>
@@ -109,15 +115,22 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
       {selected&&<div className="onboardEta"><span>Chegada prevista: <b>{selected.eta||'indisponível'}</b></span>
         <span>{remaining===null?'Contagem indisponível':`Faltam aproximadamente ${remaining} min`}</span>
         <small>ETA da fonte/horário; pode mudar. Não confirma paragem nem circulação.</small></div>}
-      <div className="onboardGps"><b>📍 {positionLabel}</b>
-        {!validPosition&&<span>{sourceLabel}{sourcePoint?' · acompanhamento sem GPS do telemóvel':''}</span>}
+      <label className="onboardLabel">Fonte de acompanhamento
+        <select value={sourceMode} onChange={e=>setSourceMode(e.target.value)}>
+          <option value="auto">Automática · GPS / comboio</option>
+          <option value="feed">Apenas posição do comboio</option>
+        </select>
+      </label>
+      <div className="onboardGps"><b>📍 {activeLabel}</b>
+        <span>{positionLabel}</span>
+        {!trackingDevice&&<span>{sourcePoint?'Acompanhamento pela fonte ferroviária. Não representa o GPS do passageiro.':'A aguardar uma posição válida da fonte ferroviária.'}</span>}
         <span>Velocidade do telemóvel: {validPosition&&gps.speed!==null?gps.speed+' km/h':'indisponível'}</span>
         <small>Localização do telemóvel usada apenas neste dispositivo. Não enviada para o servidor. Sem GPS do telemóvel, o mapa acompanha a fonte do comboio, quando disponível.</small>
         {gps.precise===false&&<small>Para seguir o comboio com maior precisão, ativa a localização exata nas permissões do Android.</small>}
-        {gps.state!=='ready'&&gps.state!=='requesting'&&<button type="button" className="onboardCenter" onClick={()=>setGpsAttempt(n=>n+1)}>Autorizar localização / Tentar novamente</button>}
+        {!validPosition&&gps.state!=='requesting'&&<button type="button" className="onboardCenter" onClick={()=>setGpsAttempt(n=>n+1)}>Autorizar localização / Tentar novamente</button>}
       </div>
       <div className="onboardMapActions"><button type="button" className="onboardCenter" disabled={!trackingPoint}
-        onClick={()=>onCenter(trackingPoint)}>{validPosition?'◎ Centrar no meu GPS':'◎ Centrar no comboio'}</button>
+        onClick={()=>onCenter(trackingPoint)}>{trackingDevice?'◎ Centrar no meu GPS':'◎ Centrar no comboio'}</button>
         <button type="button" className="onboardCenter" onClick={()=>changeView('toggleFollow')}>{following?'■ Parar seguimento':'▶ Seguir no mapa'}</button></div>
       <div className="onboardAlert"><label>Pré-aviso de saída
         <select value={lead} onChange={e=>setLead(Number(e.target.value))}>

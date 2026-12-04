@@ -1,0 +1,85 @@
+name: RJP Train Live - OTA 2.12.47 compatible rollout
+on:
+  push:
+    branches: [main]
+    paths: ['ota/rollout-2.12.47.json']
+concurrency:
+  group: rjp-train-live-ota-production
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate version
+        env:
+          OTA_VERSION: '2.12.47'
+        run: |
+          [[ "$OTA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid semver'; exit 1; }
+          [[ "$OTA_VERSION" != '2.12.0' ]] || { echo 'Use a version newer than the base APK'; exit 1; }
+      - name: Verify rollout and current manifest
+        run: |
+          node -e "const fs=require('fs'); const req=JSON.parse(fs.readFileSync('ota/rollout-2.12.47.json')); const m=JSON.parse(fs.readFileSync('ota/manifest.json')); if(req.version!=='2.12.47'||m.version!=='2.12.46'||JSON.parse(fs.readFileSync('package.json')).version!==req.version)process.exit(1)"
+      - name: Install dependencies
+        run: npm install
+      - name: Run regression tests
+        run: npm test
+      - name: Build web bundle
+        env:
+          VITE_APP_VERSION: '2.12.47'
+          VITE_API_URL: ${{ vars.RJP_API_URL }}
+          VITE_OTA_MANIFEST_URL: https://raw.githubusercontent.com/ruijpedro/RJP_Train-live/main/ota/manifest.json
+        run: npm run build
+      - name: Package dist contents (ZIP root)
+        env:
+          OTA_VERSION: '2.12.47'
+        run: |
+          cd dist
+          zip -q -r "../rjp-train-live-ota-${OTA_VERSION}.zip" .
+          cd ..
+          sha256sum "rjp-train-live-ota-${OTA_VERSION}.zip" > "rjp-train-live-ota-${OTA_VERSION}.sha256"
+      - name: Prevent overwriting an existing OTA version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTA_VERSION: '2.12.47'
+        run: |
+          if gh release view "ota-v${OTA_VERSION}" >/dev/null 2>&1; then
+            echo "::error::OTA version already exists"
+            exit 1
+          fi
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTA_VERSION: '2.12.47'
+        run: |
+          gh release create "ota-v${OTA_VERSION}" "rjp-train-live-ota-${OTA_VERSION}.zip" "rjp-train-live-ota-${OTA_VERSION}.sha256" --title "RJP Train Live OTA ${OTA_VERSION}" --notes "Compatible OTA: onboard source selection and fresh location checks." --target "$GITHUB_SHA"
+
+      - name: Update public OTA manifest after release succeeds
+        env:
+          OTA_VERSION: '2.12.47'
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          v=os.environ['OTA_VERSION']
+          zip_path=pathlib.Path(f'rjp-train-live-ota-{v}.zip')
+          checksum=hashlib.sha256(zip_path.read_bytes()).hexdigest()
+          manifest={
+            'appId':'pt.rjp.trainlive',
+            'version':v,
+            'url':f'https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v{v}/rjp-train-live-ota-{v}.zip',
+            'notes':f'OTA {v} — seleção da fonte e validação de posições a bordo',
+            'checksum':checksum
+          }
+          pathlib.Path('ota/manifest.json').write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+chr(10))
+          print('OTA checksum:',checksum)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ota/manifest.json
+          git commit -m "Publish OTA manifest ${OTA_VERSION}"
+          git push origin HEAD:main
