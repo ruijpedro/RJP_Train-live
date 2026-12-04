@@ -1,0 +1,23 @@
+name: CP direct source diagnostic (isolated)
+on:
+  push:
+    branches: [feature/cp-direct-diagnostic-2.12.47]
+    paths:
+      - 'scripts/cp-direct-diagnostic.mjs'
+      - 'tests/cp-direct-diagnostic.test.mjs'
+      - '.github/workflows/cp-direct-diagnostic-2-12-47.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run existing and diagnostic regression tests
+        run: npm test
+      - name: Probe public CP endpoints once
+        run: node scripts/cp-direct-diagnostic.mjs
