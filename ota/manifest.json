@@ -1,7 +1,7 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.12.46",
-  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.46/rjp-train-live-ota-2.12.46.zip",
-  "notes": "OTA 2.12.46 — seguimento a bordo compatível com APK anteriores",
-  "checksum": "53538d090d82950ed804f0a3071619587618ef7262dbe5ecc59fa62ef5f86dcd"
+  "version": "2.12.47",
+  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.47/rjp-train-live-ota-2.12.47.zip",
+  "notes": "OTA 2.12.47 — seleção da fonte e validação de posições a bordo",
+  "checksum": "831f35a0d2ce4aa1ed00f974fc975427e0270e582d4f33f0d37ec23ab456fe31"
 }
