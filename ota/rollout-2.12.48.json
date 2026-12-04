@@ -1,0 +1,6 @@
+{
+  "version": "2.12.48",
+  "distribution": "all",
+  "compatibility": "native-optional",
+  "feature": "position-quality"
+}

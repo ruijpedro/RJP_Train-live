@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Capacitor} from '@capacitor/core';
+import {assessTrainPosition,positionQualityLabel} from './position-quality.js';
 import {Geolocation} from '@capacitor/geolocation';
 import {startOnboardLocationWatch,onboardLocationError} from './onboard-location.js';
 import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition,onboardDevicePosition,chooseOnboardPosition} from './onboard.js';
@@ -23,10 +24,11 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
   const remaining=destination?onboardArrivalMinutes(destination,train,now):null;
   const currentTime=Date.now();
   const validPosition=onboardDevicePosition(gps,currentTime);
+  const quality=assessTrainPosition(train,feedReceivedAt,currentTime);
   const sourcePoint=onboardFeedPosition(train,feedReceivedAt,currentTime);
   const trackingPoint=chooseOnboardPosition(validPosition,sourcePoint,sourceMode);
   const trackingDevice=!!trackingPoint&&trackingPoint===validPosition;
-  const sourceLabel=sourcePoint?(sourcePoint.estimated?'Posição estimada do comboio':'Posição do comboio · fonte de dados'):'Sem posição recente do comboio';
+  const sourceLabel=sourcePoint?(quality.estimated?'Posição estimada do comboio':quality.provenance==='operator-reported'?'Posição comunicada pelo operador':'Posição do comboio · origem não confirmada'):'Sem posição recente do comboio';
   const activeLabel=trackingDevice?(gps.precise===false?'GPS aproximado':'GPS do telemóvel'):sourceLabel;
   const trackLat=trackingPoint?.latitude,trackLon=trackingPoint?.longitude,trackKind=trackingPoint?.kind,trackEstimated=trackingPoint?.estimated;
   useEffect(()=>{
@@ -76,7 +78,7 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
   },[destination,remaining,lead,notifyEnabled,onNotify]);
 
   const positionLabel=validPosition?
-    `${gps.precise===false?'Localização aproximada':'GPS do telemóvel'} · precisão ±${Math.round(gps.accuracy||0)} m`:
+    `${gps.precise===false?'Localização aproximada':'GPS do telemóvel'} · precisão ±${Number.isFinite(gps.accuracy)&&gps.accuracy>=0?Math.round(gps.accuracy)+' m':'desconhecida'}`:
     gps.state==='requesting'?'A obter GPS do telemóvel…':
     (gps.state==='ready'?'GPS do telemóvel sem atualização recente':gps.message||'GPS indisponível');
   const nextStation=progress.next||'Indisponível';
@@ -123,6 +125,8 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
       </label>
       <div className="onboardGps"><b>📍 {activeLabel}</b>
         <span>{positionLabel}</span>
+        <small>{positionQualityLabel(quality)}</small>
+        {quality.source&&<small>Fonte ferroviária: {quality.source}</small>}
         {!trackingDevice&&<span>{sourcePoint?'Acompanhamento pela fonte ferroviária. Não representa o GPS do passageiro.':'A aguardar uma posição válida da fonte ferroviária.'}</span>}
         <span>Velocidade do telemóvel: {validPosition&&gps.speed!==null?gps.speed+' km/h':'indisponível'}</span>
         <small>Localização do telemóvel usada apenas neste dispositivo. Não enviada para o servidor. Sem GPS do telemóvel, o mapa acompanha a fonte do comboio, quando disponível.</small>

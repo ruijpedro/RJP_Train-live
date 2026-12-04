@@ -1,4 +1,5 @@
 import {etaProgress,minutesUntil,trainStopsEta} from './eta.js';
+import {assessTrainPosition} from './position-quality.js';
 
 // Pure, presentation-only helpers. No Firebase, persistent alerts or shared GPS.
 export function onboardTrainId(train){
@@ -45,18 +46,8 @@ export function onboardViewTransition(view,action){
 
 // Feed positions are distinct from device GPS.
 export function onboardFeedPosition(train,receivedAt,now=Date.now()){
-  const received=receivedAt==null?NaN:Number(receivedAt);
-  if(!Number.isFinite(received)||now-received>120000||received>now+10000)return null;
-  const latitude=train?.latitude??train?.lat,longitude=train?.longitude??train?.lng??train?.lon;
-  if(latitude==null||longitude==null||String(latitude).trim()===''||String(longitude).trim()==='')return null;
-  const lat=Number(latitude),lon=Number(longitude);
-  if(!validOnboardPosition({latitude:lat,longitude:lon})||lat<35||lat>43||lon< -11||lon> -5)return null;
-  if(train.positionTimestamp!=null){
-    const raw=train.positionTimestamp,numeric=Number(raw);
-    const stamp=Number.isFinite(numeric)?numeric*(numeric<1e11?1000:1):Date.parse(raw);
-    if(!Number.isFinite(stamp)||now-stamp>120000||stamp>now+10000)return null;
-  }
-  return {latitude:lat,longitude:lon,kind:'feed',estimated:String(train.positionKind??'').includes('estimated')};
+  const q=assessTrainPosition(train,receivedAt,now);
+  return q.usable?{...q.coordinates,kind:'feed',estimated:q.estimated}:null;
 }
 
 // Device fixes must be fresh. Do not silently use future or invalid timestamps.
