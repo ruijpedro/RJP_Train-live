@@ -21,7 +21,7 @@ jobs:
           print('Version:',m['version'],'checksum:',m['checksum'])
           assert m['appId']=='pt.rjp.trainlive' and m['version']=='2.12.49'
           assert re.fullmatch(r'[a-f0-9]{64}',m['checksum'])
-          assert m['url']=='https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.49/rjp-train-live-ota-2.12.49.zip'
+          assert m['url']=='https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.12.49.zip'
           PY
           url=$(python3 -c 'import json;print(json.load(open("manifest.json"))["url"])')
           curl --fail --silent --show-error --location --max-time 120 --write-out 'HTTP %{http_code}; bytes %{size_download}; redirects %{num_redirects}; MIME %{content_type}\n' "$url" -o ota.zip
