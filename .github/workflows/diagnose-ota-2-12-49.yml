@@ -1,0 +1,39 @@
+name: Diagnosticar download OTA 2.12.49
+on:
+  push:
+    branches: ['diagnostic/ota-2.12.49-download']
+    paths: ['.github/workflows/diagnose-ota-2-12-49.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch public manifest and ZIP without authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 30 'https://raw.githubusercontent.com/ruijpedro/RJP_Train-live/main/ota/manifest.json' -o manifest.json
+          python3 - <<'PY'
+          import json,re
+          m=json.load(open('manifest.json'))
+          print('Version:',m['version'],'checksum:',m['checksum'])
+          assert m['appId']=='pt.rjp.trainlive' and m['version']=='2.12.49'
+          assert re.fullmatch(r'[a-f0-9]{64}',m['checksum'])
+          assert m['url']=='https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.49/rjp-train-live-ota-2.12.49.zip'
+          PY
+          url=$(python3 -c 'import json;print(json.load(open("manifest.json"))["url"])')
+          curl --fail --silent --show-error --location --max-time 120 --write-out 'HTTP %{http_code}; bytes %{size_download}; redirects %{num_redirects}; MIME %{content_type}\n' "$url" -o ota.zip
+          python3 - <<'PY'
+          import json,hashlib,zipfile
+          m=json.load(open('manifest.json'))
+          digest=hashlib.sha256(open('ota.zip','rb').read()).hexdigest()
+          assert digest==m['checksum'], 'SHA-256 mismatch'
+          with zipfile.ZipFile('ota.zip') as z:
+              assert 'index.html' in z.namelist(), 'index.html not at root'
+              assert z.testzip() is None, 'Corrupt ZIP'
+              assert any(x.startswith('assets/') and x.endswith('.js') for x in z.namelist()),'No JS files'
+              assert any(b'2.12.49' in z.read(x) for x in z.namelist() if x.startswith('assets/') and x.endswith('.js')),'Web bundle version not found'
+              print('Verified publicly downloaded package; ZIP entries:',len(z.namelist()),'checksum:',digest)
+          PY
