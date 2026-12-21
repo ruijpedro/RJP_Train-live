@@ -1,7 +1,7 @@
 {
   "appId": "pt.rjp.trainlive",
   "version": "2.12.49",
-  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.49/rjp-train-live-ota-2.12.49.zip",
-  "notes": "OTA 2.12.49 — motor redundante e consulta operacional IP",
+  "url": "https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.12.49.zip",
+  "notes": "OTA 2.12.49 — motor redundante e consulta operacional IP; descarga direta R2",
   "checksum": "34e96e4af233e6c80250d9f692c469949385a31e51e9086cbc34dec9f9e817f4"
 }
