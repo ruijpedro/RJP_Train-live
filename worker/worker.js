@@ -1,3 +1,4 @@
+import {trainStatusResponse} from "./train-status.js";
 import {departureObservation,reportedDeparture} from "./departure-evidence.js";
 import {normalizePushRule,validPushRule} from "./alert-rules.js";
 import {ipJourneyUrl,normalizeIpJourney,validOperationalLookup} from "../src/v2/ip-operational.js";
@@ -168,6 +169,8 @@ export default {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const u=new URL(request.url);
   if(u.pathname==='/'||u.pathname==='/health')return json({ok:true,service:'RJP Train Live API',version:'2.9.1',source:'Comboios Live — Rui Costa'});
+  // Optional Train Status PT operational fallback; disabled pending authorization.
+  if(u.pathname.startsWith('/api/trainstatus/trains/')&&request.method==='GET')return trainStatusResponse({request,env,cors});
   // Public IP journey lookup. No credentials; bounded query + cache.
   if(u.pathname.startsWith('/api/ip/trains/')&&request.method==='GET'){
    const parts=u.pathname.split('/').filter(Boolean);

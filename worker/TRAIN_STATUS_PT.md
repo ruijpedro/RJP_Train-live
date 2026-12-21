@@ -1,0 +1,11 @@
+# Train Status PT — integração preparada (2.12.51)
+
+A consulta automática encontra-se **desativada por defeito**. Não foi identificada uma API pública documentada nem autorização expressa para consultas automáticas. Só ativar após confirmação do responsável pelo serviço; preferir sempre a API autorizada, se disponibilizada. O utilizador continua a poder consultar a página pública manualmente.
+
+- O endpoint próprio GET `/api/trainstatus/trains/{numero}/{data}` retorna 503, sem consultar terceiros, quando desativado.
+- Apenas o dia civil atual em Europe/Lisbon é suportado pelo adaptador HTML: o percurso público observado foi `https://trainstatus.pt/train/125`. Valida o número, data, cabeçalho e coerência de tabelas.
+- Consulta pontual, após falha do percurso IP, para o comboio que o utilizador seleciona. Sem varrimento nacional ou polling em cron. Cache local e de Cloudflare de 5 minutos.
+- Se autorizado: configurar no Worker o segredo `TRAIN_STATUS_PT_ENABLED` com valor literal `true` e, caso necessário, `TRAIN_STATUS_PT_MAX_REQUESTS_HOUR` com limite de 1–12 pedidos por hora, não superior ao acordado. Não partilhar credenciais na app. A tabela D1 de orçamento é criada automaticamente apenas quando ativada; sem D1, não há pedido externo. Se 403/429, pausa global de pelo menos 6 horas, respeitando Retry-After quando superior. Sem redirecionamentos nem repetição automática.
+- O adaptador aceita apenas informação operacional, não posições GPS. Horários e atrasos têm uma origem IP comum; não contam como fonte independente. O campo de passagem só é preenchido quando todas as células da linha têm a classe `passed` observada; mesmo assim representa indicação da fonte, não uma hora de passagem medida. O registo de material circulante é opcional e não inclui nomes, fotografias ou códigos de contribuidores.
+- Não altera o mapa, nem a lógica de alertas existentes; não produz notificações de passagem/partida com dados HTML. O fallback preenche apenas a consulta operacional compacta existente. Não substitui o motor CP/GTFS ou as posições e o planeador.
+- Os testes usam fixtures sintéticas derivadas da estrutura pública observada; não fazem pedidos ao Train Status PT. A compatibilidade ponta-a-ponta será confirmada após autorização e com a frequência acordada.

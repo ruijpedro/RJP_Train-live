@@ -1,0 +1,111 @@
+name: RJP Train Live - OTA 2.12.51 Train Status readiness
+on:
+  push:
+    branches: [main]
+    paths: ['ota/rollout-2.12.51.json']
+concurrency:
+  group: rjp-train-live-ota-production
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: ota-production
+    env:
+      OTA_VERSION: '2.12.51'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate release and previous manifest
+        run: |
+          node -e "const fs=require('fs');const req=JSON.parse(fs.readFileSync('ota/rollout-2.12.51.json'));const m=JSON.parse(fs.readFileSync('ota/manifest.json'));if(req.version!=='2.12.51'||m.version!=='2.12.50'||JSON.parse(fs.readFileSync('package.json')).version!==req.version)process.exit(1)"
+      - name: Install dependencies
+        run: npm install
+      - name: Run regression tests
+        run: npm test
+      - name: Diagnose actual published CP timetable (non-blocking)
+        run: node scripts/probe-planner.mjs
+      - name: Build web bundle
+        env:
+          VITE_APP_VERSION: '2.12.51'
+          VITE_API_URL: ${{ vars.RJP_API_URL }}
+          VITE_OTA_MANIFEST_URL: https://raw.githubusercontent.com/ruijpedro/RJP_Train-live/main/ota/manifest.json
+        run: npm run build
+      - name: Package exact ZIP and checksum
+        run: |
+          cd dist
+          zip -q -r "../rjp-train-live-ota-${OTA_VERSION}.zip" .
+          cd ..
+          unzip -tq "rjp-train-live-ota-${OTA_VERSION}.zip"
+          unzip -Z1 "rjp-train-live-ota-${OTA_VERSION}.zip" | grep -Fx index.html
+          sha256sum "rjp-train-live-ota-${OTA_VERSION}.zip" > "rjp-train-live-ota-${OTA_VERSION}.sha256"
+      - name: Ensure updated alert Worker is deployed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 36); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=30" --jq '.workflow_runs[] | select(.name=="Deploy RJP Live Proxy") | .status+" "+(.conclusion//"")' | head -n 1)
+            if [ "$result" = 'completed success' ]; then echo "Worker deployed"; exit 0; fi
+            if [[ "$result" == completed* ]]; then echo "Worker failed: $result"; exit 1; fi
+            sleep 5
+          done
+          echo "Worker deployment not confirmed; manifest not updated"; exit 1
+      - name: Publish new immutable GitHub backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "ota-v${OTA_VERSION}" >/dev/null 2>&1; then echo "OTA already exists"; exit 1; fi
+          gh release create "ota-v${OTA_VERSION}" "rjp-train-live-ota-${OTA_VERSION}.zip" "rjp-train-live-ota-${OTA_VERSION}.sha256" --title "RJP Train Live OTA ${OTA_VERSION}" --notes "Optional Train Status PT source adapter, disabled until authorized. R2 primary, GitHub backup." --target "$GITHUB_SHA"
+      - name: Publish identical ZIP in existing Cloudflare R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY"
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          bucket='rjp-train-live-ota'
+          key="rjp-train-live-ota-v${OTA_VERSION}.zip"
+          file="rjp-train-live-ota-${OTA_VERSION}.zip"
+          if aws s3api head-object --bucket "$bucket" --key "$key" --endpoint-url "$endpoint" >/dev/null 2>r2-error.txt; then
+            aws s3 cp "s3://$bucket/$key" existing.zip --endpoint-url "$endpoint" --only-show-errors
+            cmp "$file" existing.zip || { echo 'Existing R2 version differs; refuse overwrite'; exit 1; }
+          elif grep -Eq '\(404\)|\(NotFound\)|\(NoSuchKey\)' r2-error.txt; then
+            aws s3 cp "$file" "s3://$bucket/$key" --endpoint-url "$endpoint" --content-type application/zip --only-show-errors
+          else echo 'R2 object existence not verified'; exit 1; fi
+      - name: Verify direct public R2 and GitHub backup downloads
+        run: |
+          set -euo pipefail
+          file="rjp-train-live-ota-${OTA_VERSION}.zip"
+          primary="https://rjp-train-live-ota.rjpedro.workers.dev/ota/v${OTA_VERSION}.zip"
+          backup="https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v${OTA_VERSION}/$file"
+          result=$(curl --fail --silent --show-error --max-time 120 --write-out '%{http_code} %{num_redirects} %{content_type} %{size_download}' "$primary" -o public-r2.zip)
+          echo "Direct R2: $result"
+          test "$(echo "$result" | cut -d' ' -f1)" = '200'
+          test "$(echo "$result" | cut -d' ' -f2)" = '0'
+          curl --fail --silent --show-error --location --max-time 120 "$backup" -o public-gh.zip
+          cmp "$file" public-r2.zip
+          cmp "$file" public-gh.zip
+          echo 'Both public ZIPs identical'
+      - name: Update manifest only after both deliveries and Worker succeed
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          v=os.environ['OTA_VERSION']
+          p=pathlib.Path(f'rjp-train-live-ota-{v}.zip')
+          checksum=hashlib.sha256(p.read_bytes()).hexdigest()
+          manifest={'appId':'pt.rjp.trainlive','version':v,'url':f'https://rjp-train-live-ota.rjpedro.workers.dev/ota/v{v}.zip','fallbackUrl':f'https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v{v}/rjp-train-live-ota-{v}.zip','notes':f'OTA {v} — adaptador Train Status PT preparado, sem alterações no mapa','checksum':checksum}
+          pathlib.Path('ota/manifest.json').write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+'\n')
+          print('OTA checksum:',checksum)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ota/manifest.json
+          git commit -m "Publish OTA manifest ${OTA_VERSION} via verified R2"
+          git push origin HEAD:main

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['src/v2/ip-operational.js', 'worker/worker.js']
+    paths: ['src/v2/ip-operational.js', 'src/v2/train-status.js', 'worker/train-status.js', 'worker/worker.js']
 
 jobs:
   deploy:
@@ -33,9 +33,9 @@ jobs:
               sys.exit(1)
           print("Formato das credenciais válido (sem mostrar valores).")
           PY
-      - name: Test IP adapter and Worker syntax
+      - name: Test operational adapters and Worker syntax
         run: |
-          node --test tests/ip-operational.test.mjs tests/departure-evidence.test.mjs
+          node --test tests/ip-operational.test.mjs tests/departure-evidence.test.mjs tests/train-status.test.mjs
           node --check worker/worker.js
       - name: Deploy Cloudflare Worker
         working-directory: worker
