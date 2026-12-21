@@ -1,0 +1,58 @@
+name: Reparar canal OTA 2.12.49 - espelho R2
+on:
+  push:
+    branches: ['diagnostic/ota-2.12.49-download']
+    paths: ['.github/workflows/mirror-ota-2-12-49.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    environment: ota-production
+    steps:
+      - name: Download exact existing release and verify integrity
+        env:
+          CHECKSUM: '34e96e4af233e6c80250d9f692c469949385a31e51e9086cbc34dec9f9e817f4'
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 120 'https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.49/rjp-train-live-ota-2.12.49.zip' -o ota.zip
+          echo "$CHECKSUM  ota.zip" | sha256sum -c -
+          unzip -tq ota.zip
+      - name: Copy verified unchanged package to existing R2 bucket
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CHECKSUM: '34e96e4af233e6c80250d9f692c469949385a31e51e9086cbc34dec9f9e817f4'
+        run: |
+          set -euo pipefail
+          test -n "$R2_ACCOUNT_ID" && test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY"
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          bucket='rjp-train-live-ota'
+          key='rjp-train-live-ota-v2.12.49.zip'
+          if aws s3api head-object --bucket "$bucket" --key "$key" --endpoint-url "$endpoint" >/dev/null 2>r2-error.txt; then
+            aws s3 cp "s3://$bucket/$key" existing.zip --endpoint-url "$endpoint" --only-show-errors
+            echo "$CHECKSUM  existing.zip" | sha256sum -c - || { echo 'Existing version differs: refusing to overwrite'; exit 1; }
+            echo 'Identical existing R2 package preserved.'
+          elif grep -Eq '\(404\)|\(NotFound\)|\(NoSuchKey\)' r2-error.txt; then
+            aws s3 cp ota.zip "s3://$bucket/$key" --endpoint-url "$endpoint" --content-type application/zip --only-show-errors
+            echo 'Identical verified OTA copied to R2.'
+          else
+            echo 'R2 object existence not verified; no upload.'; exit 1
+          fi
+          aws s3 cp "s3://$bucket/$key" r2.zip --endpoint-url "$endpoint" --only-show-errors
+          echo "$CHECKSUM  r2.zip" | sha256sum -c -
+      - name: Verify unauthenticated direct public delivery
+        env:
+          CHECKSUM: '34e96e4af233e6c80250d9f692c469949385a31e51e9086cbc34dec9f9e817f4'
+        run: |
+          set -euo pipefail
+          url='https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.12.49.zip'
+          result=$(curl --fail --silent --show-error --max-time 120 --write-out '%{http_code} %{num_redirects} %{content_type} %{size_download}' "$url" -o public.zip)
+          echo "Public R2 delivery: $result"
+          test "$(echo "$result" | cut -d' ' -f1)" = '200'
+          test "$(echo "$result" | cut -d' ' -f2)" = '0'
+          echo "$CHECKSUM  public.zip" | sha256sum -c -
+          echo 'Direct public delivery verified; existing production manifest has not been changed.'
