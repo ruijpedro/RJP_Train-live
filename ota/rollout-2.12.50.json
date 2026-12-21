@@ -1,0 +1,7 @@
+{
+  "version": "2.12.50",
+  "distribution": "all",
+  "compatibility": "native-optional",
+  "feature": "journey-planner-alerts-compact-sources",
+  "delivery": "r2-primary-github-mirror"
+}

@@ -1,8 +1,11 @@
+import {departureObservation,reportedDeparture} from "./departure-evidence.js";
+import {normalizePushRule,validPushRule} from "./alert-rules.js";
 import {ipJourneyUrl,normalizeIpJourney,validOperationalLookup} from "../src/v2/ip-operational.js";
 const FEED='https://comboios.ruicosta.pt/api/cache/trains/active';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store'};
 const json=(x,status=200)=>Response.json(x,{status,headers:cors});
 const clean=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const stationKey=s=>clean(s).replace(/[^a-z0-9]+/g," ").trim();
 function b64url(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function fromPem(pem){return Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g,'').replace(/\s/g,'')),c=>c.charCodeAt(0))}
 async function firebaseToken(env){
@@ -59,8 +62,8 @@ function matches(raw,rule,now){
  const result=[];
  for(const stop of fixed.trainStops||[]){
   const station=stop.station?.designation||'';
-  if(rule.scope==='station'&&clean(rule.target)!==clean(station))continue;
-  if(rule.scope==='combined'&&clean(rule.station)!==clean(station))continue;
+  if(rule.scope==='station'&&stationKey(rule.target)!==stationKey(station))continue;
+  if(rule.scope==='combined'&&stationKey(rule.station)!==stationKey(station))continue;
   for(const type of ['arrival','departure']){
    if(rule.event!=='both'&&rule.event!==type)continue;
    const clock=type==='arrival'?(stop.ETA||stop.arrival):(stop.ETD||stop.departure);
@@ -74,8 +77,8 @@ function matches(raw,rule,now){
  return result;
 }
 async function sendFCM(auth,token,c){
- const title=c.test?'RJP Train Live · Teste remoto':c.kind==='detected'?`Comboio ${c.num} · passagem detetada`:`Comboio ${c.num} · ${c.type==='arrival'?'chegada':'partida'} prevista`;
- const body=c.test?'Notificação enviada pelo Cloudflare e Firebase com a APK fechada.':c.kind==='detected'?`Monte Real: atualização da última estação reportada para ${c.station}. Não é confirmação de paragem. Fonte: Comboios Live.`:`${c.station} às ${c.clock}. Fonte: WebApp Comboios Live — Rui Costa.`;
+ const title=c.test?'RJP Train Live · Teste remoto':c.kind==='detected'?`Comboio ${c.num} · passagem detetada`:c.kind==='departure-detected'?`Comboio ${c.num} · partida reportada`:`Comboio ${c.num} · ${c.type==='arrival'?'chegada':'partida'} prevista`;
+ const body=c.test?'Notificação enviada pelo Cloudflare e Firebase com a APK fechada.':c.kind==='detected'?`${c.station}: atualização da última estação reportada. Não é confirmação de paragem. Fonte: Comboios Live.`:c.kind==='departure-detected'?`${c.station}: a fonte mudou de parado para em circulação. Não é GPS. Fonte: Comboios Live.`:`${c.station} às ${c.clock}. Fonte: WebApp Comboios Live — Rui Costa.`;
  const r=await fetch(`https://fcm.googleapis.com/v1/projects/${auth.project}/messages:send`,{method:'POST',headers:{Authorization:`Bearer ${auth.access}`,'Content-Type':'application/json'},body:JSON.stringify({message:{token,notification:{title,body},android:{priority:'high',notification:{channel_id:'rail_push'}}}})});
  if(!r.ok)console.error('FCM envio falhou',r.status,(await r.text()).slice(0,400));return {ok:r.ok,status:r.status};
 }
@@ -107,6 +110,20 @@ async function check(env){
   if(old?.service_day===day && old.last_station!==last)transitions.set(num,last);
   await env.DB.prepare('INSERT INTO train_observations(train_number,last_station,service_day,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(train_number) DO UPDATE SET last_station=excluded.last_station,service_day=excluded.service_day,updated_at=CURRENT_TIMESTAMP').bind(num,last,day).run();
  }
+ // Separate table, activated only for requested departure alerts. A failure
+ // in the optional feature must not stop existing passage/pre-alert checks.
+ const departures=new Map(),requested=new Set();
+ for(const device of devices.results){try{for(const r of JSON.parse(device.rules))if(r.enabled&&r.notifyOnDepartureDetected===true&&r.scope==="combined"&&activeDay(r,now))requested.add(clean(r.target))}catch{}}
+ if(requested.size)try{
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS train_departure_observations (train_number TEXT PRIMARY KEY, last_station TEXT NOT NULL, state TEXT NOT NULL, service_day TEXT NOT NULL, observed_ms INTEGER NOT NULL)").run();
+  for(const raw of trains){
+   const num=trainNumber(raw);if(!requested.has(clean(num)))continue;
+   const current=departureObservation(raw,lisbonDay(now),now.getTime());if(!current)continue;
+   const old=await env.DB.prepare("SELECT last_station,state,service_day,observed_ms FROM train_departure_observations WHERE train_number=?").bind(num).first();
+   if(old&&reportedDeparture({station:old.last_station,state:old.state,day:old.service_day,at:Number(old.observed_ms)},current))departures.set(num,current.station);
+   await env.DB.prepare("INSERT INTO train_departure_observations(train_number,last_station,state,service_day,observed_ms) VALUES(?,?,?,?,?) ON CONFLICT(train_number) DO UPDATE SET last_station=excluded.last_station,state=excluded.state,service_day=excluded.service_day,observed_ms=excluded.observed_ms").bind(num,current.station,current.state,current.day,current.at).run();
+  }
+ }catch(e){console.warn("Partida reportada indisponível:",String(e?.message??e));departures.clear()}
  for(const d of devices.results){
   let rules;try{rules=JSON.parse(d.rules)}catch{continue}
   for(const rule of rules){
@@ -119,10 +136,18 @@ async function check(env){
       for(const stop of raw.fixed?.trainStops||[]){
        const station=stop.station?.designation||'',code=String(stop.station?.code||'');
        if(clean(code)!==clean(last))continue;
-       if(rule.scope==='station'&&clean(rule.target)!==clean(station))continue;
-       if(rule.scope==='combined'&&clean(rule.station)!==clean(station))continue;
+       if(rule.scope==='station'&&stationKey(rule.target)!==stationKey(station))continue;
+       if(rule.scope==='combined'&&stationKey(rule.station)!==stationKey(station))continue;
        candidates.push({key:`${lisbonDay(now)}|${rule.id}|${num}|${code}|detected`,num,station,type:'arrival',kind:'detected'});
       }
+     }
+    }
+    if(rule.notifyOnDepartureDetected===true&&rule.scope==="combined"&&rule.event!=="arrival"){
+     const num=trainNumber(raw),code=departures.get(num);
+     if(code&&clean(num)===clean(rule.target))for(const stop of raw.fixed?.trainStops||[]){
+      const station=stop.station?.designation||"";
+      if(clean(stop.station?.code)!==clean(code)||stationKey(station)!==stationKey(rule.station))continue;
+      candidates.push({key:`${lisbonDay(now)}|${rule.id}|${num}|${code}|departure-detected`,num,station,type:"departure",kind:"departure-detected"});
      }
     }
     for(const c of candidates){
@@ -232,8 +257,8 @@ export default {
    if(!old)return json({error:'Dispositivo não registado'},404);
    if(u.pathname.endsWith('/test')){await env.DB.prepare("INSERT INTO push_test_queue(device_id,due_at) VALUES(?,datetime('now','+60 seconds')) ON CONFLICT(device_id) DO UPDATE SET due_at=excluded.due_at").bind(b.id).run();return json({ok:true,delay_seconds:60})}
    if(!Array.isArray(b.rules)||b.rules.length>30)return json({error:'Máximo de 30 alertas'},400);
-   const rules=b.rules.map(r=>({id:String(r.id||'').slice(0,80),scope:r.scope,target:String(r.target||'').slice(0,120),station:String(r.station||'').slice(0,120),event:r.event,lead:Number(r.lead),enabled:!!r.enabled,days:Array.isArray(r.days)?r.days.map(Number):[0,1,2,3,4,5,6],notifyBefore:r.notifyBefore!==false,notifyOnArrival:r.notifyOnArrival===true,scheduleType:r.scheduleType||'weekly',date:r.scheduleType==='date'?r.date:null,monthDay:r.scheduleType==='monthly'?Number(r.monthDay):null,year:r.scheduleType==='monthly'&&r.year?Number(r.year):null}));
-   if(rules.some(r=>!r.id||!['station','train','combined'].includes(r.scope)||(r.scope==='combined'&&!r.station)||!r.target||!['arrival','departure','both'].includes(r.event)||!Number.isInteger(r.lead)||r.lead<0||r.lead>1440||!Array.isArray(r.days)||r.days.length===0||r.days.some(d=>!Number.isInteger(d)||d<0||d>6)||(!['weekly','date','monthly'].includes(r.scheduleType))||(r.scheduleType==='weekly'&&r.days.length===0)||(r.scheduleType==='date'&&(!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||Number.isNaN(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date))||(r.scheduleType==='monthly'&&(!Number.isInteger(r.monthDay)||r.monthDay<1||r.monthDay>31||(r.year!==null&&(!Number.isInteger(r.year)||r.year<2020||r.year>2100))))||(!r.notifyBefore&&!r.notifyOnArrival)))return json({error:'Regra inválida'},400);
+   const rules=b.rules.map(normalizePushRule);
+   if(rules.some(r=>!validPushRule(r)))return json({error:'Regra inválida'},400);
    await env.DB.prepare('UPDATE push_subscriptions SET fcm_token=?,rules=?,updated_at=CURRENT_TIMESTAMP WHERE device_id=?').bind(b.token,JSON.stringify(rules),b.id).run();return json({ok:true,count:rules.length});
   }
   return json({error:'Not found'},404);

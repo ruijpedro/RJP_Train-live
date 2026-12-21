@@ -16,20 +16,20 @@ async function getIp(number,date,proxyBase){
  pending.set(key,p);return p;
 }
 // One journey at a time; no automatic national scanning or GPS claims.
-export default function OperationalPanel({number,date,proxyBase}){
+export default function OperationalPanel({number,date,proxyBase,expanded=false}){
  const day=date||currentLisbon().date;
  const n=String(number??"").trim();
  const key=n+":"+day;
- const [result,setResult]=useState(null),[tick,setTick]=useState(0);
- useEffect(()=>{let active=true;
+ const [result,setResult]=useState(null),[tick,setTick]=useState(0),[open,setOpen]=useState(expanded);
+ useEffect(()=>{if(!open)return;let active=true;
   try{validOperationalLookup(n,day)}catch{return;}
   const debounce=setTimeout(()=>getIp(n,day,proxyBase).then(x=>{if(active)setResult({key,...x})}),700);
   const timer=setInterval(()=>setTick(t=>t+1),TTL);return()=>{active=false;clearTimeout(debounce);clearInterval(timer)};
- },[key,proxyBase,tick]);
+ },[key,proxyBase,tick,open]);
  let url;try{url=ipPageUrl(n,day)}catch{return null;}
  const current=result?.key===key?result:null,ip=current?.data;
- return <section className="etaSection" aria-label="Informação operacional IP">
-  <h3>Infraestruturas de Portugal · consulta complementar</h3>
+ return <details className="jpOperationalCompact" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Informação operacional complementar</summary>
+  <section className="etaSection" aria-label="Informação operacional IP">
   {!current?<small>A consultar a IP…</small>:!ip?<small>Sem resposta IP utilizável. As restantes fontes continuam ativas.</small>:<>
    <p>{ip.origin||"—"} → {ip.destination||"—"}</p>
    <p>Estado IP: {ip.status||"Não indicado"}{ip.delayMinutes!==null?" · atraso "+ip.delayMinutes+" min":""}</p>
@@ -37,6 +37,7 @@ export default function OperationalPanel({number,date,proxyBase}){
    <small>Consultado: {new Date(ip.obtainedAt).toLocaleTimeString("pt-PT")} · não é GPS.</small>
    <details><summary>Percurso IP ({ip.stops.length} estações)</summary><div className="etaStops">{ip.stops.map((s,i)=><div className="etaStop" key={i}><b>{s.station}</b><span>{s.programmed||"—"}</span><small>{s.passed===true?"Passagem assinalada":s.observations||"Sem indicação de passagem"}</small></div>)}</div></details>
   </>}
-  <p><a href={url} target="_blank" rel="noreferrer">Consultar diretamente no portal IP</a></p>
- </section>;
+  <a className="jpOperationalLink" href={url} target="_blank" rel="noreferrer">Consulta oficial IP</a>
+  <a className="jpOperationalLink" href={day===currentLisbon().date?"https://trainstatus.pt/train/"+n:"https://trainstatus.pt/"} target="_blank" rel="noreferrer">Consulta Train Status PT{day!==currentLisbon().date?" (selecionar data)":""}</a>
+ </section></details>;
 }

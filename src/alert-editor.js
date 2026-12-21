@@ -15,6 +15,7 @@ export function formFromAlert(rule={}){
   monthYear:rule.year==null?"":String(rule.year),
   notifyBefore:rule.notifyBefore!==false,
   notifyOnArrival:rule.notifyOnArrival!==false,
+  notifyOnDepartureDetected:rule.notifyOnDepartureDetected===true,
   enabled:rule.enabled!==false
  };
 }
@@ -38,7 +39,8 @@ export function makeAlertRule(form,{existing=null,createId=()=>Date.now().toStri
   throw Error("Tipo de alerta inválido.");
  if(scope==="combined"&&!station)throw Error("Indica a estação para o alerta combinado.");
  if(!Number.isInteger(lead)||lead<0||lead>1440)throw Error("A antecedência tem de estar entre 0 e 1440 minutos.");
- if(!form.notifyBefore&&!form.notifyOnArrival)throw Error("Escolhe pelo menos um tipo de aviso.");
+ if(!form.notifyBefore&&!form.notifyOnArrival&&!form.notifyOnDepartureDetected)throw Error("Escolhe pelo menos um tipo de aviso.");
+ if(form.notifyOnDepartureDetected&&(scope!=="combined"||event==="arrival"))throw Error("A partida reportada exige um comboio e uma estação, com evento de partida.");
  if(!["weekly","date","monthly"].includes(scheduleType))throw Error("Periodicidade inválida.");
  if(scheduleType==="weekly"&&(!days.length||days.some(x=>!Number.isInteger(x)||x<0||x>6)))
   throw Error("Escolhe pelo menos um dia da semana.");
@@ -60,6 +62,7 @@ export function makeAlertRule(form,{existing=null,createId=()=>Date.now().toStri
   year:scheduleType==="monthly"&&year?Number(year):undefined,
   notifyBefore:Boolean(form.notifyBefore),
   notifyOnArrival:Boolean(form.notifyOnArrival),
+  notifyOnDepartureDetected:Boolean(form.notifyOnDepartureDetected),
   enabled:Boolean(form.enabled)
  };
 }

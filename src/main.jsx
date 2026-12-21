@@ -15,6 +15,7 @@ import {formFromAlert,makeAlertRule,replaceAlert} from "./alert-editor.js";
 import {fetchIndependentTrains} from "./v2/independent-feed.js";
 import {collectRedundantFeeds} from "./v2/redundant-feed.js";
 import OperationalPanel from "./v2/OperationalPanel.jsx";
+import JourneyPlanner from "./v2/JourneyPlanner.jsx";
 import OnboardPanel from "./OnboardPanel.jsx";
 import {onboardTrainId} from "./onboard.js";
 import {assessTrainPosition,positionQualityLabel} from "./position-quality.js";
@@ -118,6 +119,7 @@ async function fetchOriginalFeed(){
 }
 
 function App(){
+ const [plannerOpen,setPlannerOpen]=useState(false),[operationalSearch,setOperationalSearch]=useState(null),[notifyOnDepartureDetected,setNotifyOnDepartureDetected]=useState(false);
  const [pilotMode,setPilotMode]=useState(()=>V2_MIGRATION&&localStorage.getItem(V2_PILOT_KEY)==="1");
  const pilotModeRef=useRef(pilotMode),loadEpoch=useRef(0),loadingRef=useRef(false);
  const [feedHealth,setFeedHealth]=useState({legacy:"pending",independent:"pending"});
@@ -248,7 +250,7 @@ function App(){
   setAlertEvent("both");setAlertLead(10);setScheduleType("weekly");
   setAlertDate("");setMonthDay(1);setMonthYear("");
   setAlertDays([0,1,2,3,4,5,6]);
-  setNotifyBefore(true);setNotifyOnArrival(true);setAlertEnabled(true);
+  setNotifyBefore(true);setNotifyOnArrival(true);setNotifyOnDepartureDetected(false);setAlertEnabled(true);
  }
  function editAlert(rule){
   if(!rule?.id)return;
@@ -259,7 +261,7 @@ function App(){
   setScheduleType(form.scheduleType);setAlertDate(form.date);
   setMonthDay(form.monthDay);setMonthYear(form.monthYear);
   setAlertDays(form.days);setNotifyBefore(form.notifyBefore);
-  setNotifyOnArrival(form.notifyOnArrival);setAlertEnabled(form.enabled);
+  setNotifyOnArrival(form.notifyOnArrival);setNotifyOnDepartureDetected(form.notifyOnDepartureDetected);setAlertEnabled(form.enabled);
   setAlertMsg("A editar alerta · "+(rule.target??""));
   alertsPanelRef.current?.scrollTo({top:0,behavior:"smooth"});
  }
@@ -292,7 +294,7 @@ function App(){
    rule=makeAlertRule({
     scope:alertScope,target:alertTarget,station:alertStation,event:alertEvent,
     lead:alertLead,days:alertDays,scheduleType,date:alertDate,
-    monthDay,monthYear,notifyBefore,notifyOnArrival,enabled:alertEnabled
+    monthDay,monthYear,notifyBefore,notifyOnArrival,notifyOnDepartureDetected:notifyOnDepartureDetected&&alertScope==="combined"&&alertEvent!=="arrival",enabled:alertEnabled
    },{existing:old});
   }catch(error){setAlertMsg(error.message);return}
   const next=editing?replaceAlert(alerts,rule):[...alerts,rule];
@@ -307,6 +309,13 @@ function App(){
    localOnly:editing?"Alerta editado localmente. Ativa push para sincronizar.":"Alerta criado localmente. Ativa push para sincronizar."
   });
   if(!editing&&Capacitor.isNativePlatform())await enableNotifications();
+ }
+ function configurePlannerAlert(form){
+  resetAlertEditor();setAlertScope(form.scope);setAlertTarget(form.target);setAlertStation(form.station);
+  setAlertEvent(form.event);setAlertLead(form.lead);setScheduleType("date");setAlertDate(form.date);
+  setNotifyBefore(form.notifyBefore);setNotifyOnArrival(form.notifyOnArrival);setNotifyOnDepartureDetected(form.notifyOnDepartureDetected);
+  setAlertMsg("Alerta da viagem · revê e guarda.");setPlannerOpen(false);setAlertOpen(true);
+  setTimeout(()=>alertsPanelRef.current?.scrollTo({top:0,behavior:"smooth"}),0);
  }
  function removeAlert(id){
   const next=alerts.filter(a=>a.id!==id);
@@ -369,7 +378,7 @@ function App(){
   const selectedQuality=sel?assessTrainPosition(selectedFresh||sel,selectedFresh?(sel.type==='FT'?fertagusFeed.receivedAt:selectedFresh.feedReceivedAt??updated):null,Date.now()):null;
  let filtered=trains.filter(t=>enabledTypes.includes(trainType(t))&&JSON.stringify(t).toLowerCase().includes(q.toLowerCase()));
  return <main><header><div><div className="brand"><img src={`${BASE}icons/icon-192.png`} className="brandIcon" alt="RJP Train Live"/><h1>RJP TRAIN LIVE <em>v{APP_VERSION}</em></h1></div><small>Tráfego Ferroviário em Portugal • Rede • Comboios • Estações • Atrasos</small></div><div className="sourceBox"><div className="live"><i className={status.startsWith("Online")?"on":""}/>{status}</div><small>CP: <b>Comboios Live + GTFS/TML</b> · IP: <b>consulta operacional</b> · Fertagus: <b>TML GO Hub</b></small></div></header>
- <nav><input placeholder="Pesquisar comboio, estação ou linha…" value={q} onChange={e=>setQ(e.target.value)}/><button className={loading?"refresh loading":"refresh"} onClick={load} disabled={loading}><span>↻</span>{loading?" A atualizar…":" Atualizar agora"}</button><button className="alertsButton" onClick={()=>setAlertOpen(v=>!v)}>🔔 Alertas ({alerts.length})</button><button onClick={checkOta} disabled={otaBusy}>⬇ Verificar OTA</button>{otaCandidate&&<button onClick={applyOta} disabled={otaBusy}>Instalar {otaCandidate.version}</button>}</nav><div className="versionStatus" role="status"><b>Versão instalada: {APP_VERSION}</b><span className={"versionStatusLabel "+versionStatus.state}>{versionStatus.state==="checking"?"A verificar atualização…":versionStatus.state==="offline"?"Não foi possível verificar":versionStatus.state==="available"?"Atualização disponível: "+versionStatus.latest:"Aplicação atualizada"}</span>
+ <nav><input placeholder="Pesquisar comboio, estação ou linha…" value={q} onChange={e=>setQ(e.target.value)}/><button className={loading?"refresh loading":"refresh"} onClick={load} disabled={loading}><span>↻</span>{loading?" A atualizar…":" Atualizar agora"}</button><button type="button" onClick={()=>setPlannerOpen(true)}>Planear viagem</button>{/^\d{1,6}$/.test(q.trim())&&<button type="button" onClick={()=>setOperationalSearch(q.trim())}>Consultar nº</button>}<button className="alertsButton" onClick={()=>setAlertOpen(v=>!v)}>🔔 Alertas ({alerts.length})</button><button onClick={checkOta} disabled={otaBusy}>⬇ Verificar OTA</button>{otaCandidate&&<button onClick={applyOta} disabled={otaBusy}>Instalar {otaCandidate.version}</button>}</nav><div className="versionStatus" role="status"><b>Versão instalada: {APP_VERSION}</b><span className={"versionStatusLabel "+versionStatus.state}>{versionStatus.state==="checking"?"A verificar atualização…":versionStatus.state==="offline"?"Não foi possível verificar":versionStatus.state==="available"?"Atualização disponível: "+versionStatus.latest:"Aplicação atualizada"}</span>
  <details className="v2PilotPanel"><summary>Estado das fontes</summary><div className="v2PilotContent"><p>Comboios Live: {feedHealth.legacy==="ok"?"Disponível":feedHealth.legacy==="pending"?"A consultar":"Indisponível"}</p><p>GTFS/TML: {feedHealth.independent==="ok"?`${feedHealth.estimateCount??0} previsões · ${feedHealth.gpsCount??0} GPS`:feedHealth.independent==="pending"?"A consultar":"Indisponível"}</p>{feedHealth.tmlAvailable===false&&<p>TML CP: sem resposta</p>}<p>Fertagus: {fertagusFeed.receivedAt&&clock-fertagusFeed.receivedAt<120000?`${fertagusFeed.trains.length} posições GPS recebidas`:"sem posição recente confirmada"}</p><p>IP: consulta por número de comboio, sem GPS.</p><small>O GPS validado tem prioridade; os horários são estimativas. Os alertas continuam na fonte original.</small></div></details>
  {V2_MIGRATION&&<details className="v2PilotPanel"><summary>Fonte de dados · Ensaio da versão 2.0</summary>
  <div className="v2PilotContent">
@@ -381,7 +390,6 @@ function App(){
  <small>Não desinstala a aplicação nem apaga alertas. Posições estimadas não são GPS e não comprovam circulação.</small>
  </div></details>}
  </div>{otaState&&<p role="status" className="otaStatus">{otaState}</p>}
- {/^\d{1,6}$/.test(q.trim())&&!sel&&<OperationalPanel number={q.trim()} proxyBase={LOCAL_API}/>}
  <div className="trainTypeFilters" role="group" aria-label="Filtrar tipos de comboio">{TRAIN_TYPES.map(type=><button key={type} type="button" className={enabledTypes.includes(type)?"typeActive":"typeInactive"} aria-pressed={enabledTypes.includes(type)} onClick={()=>setEnabledTypes(current=>current.includes(type)?current.filter(x=>x!==type):[...current,type])}>{type}</button>)}</div>
  <section className="stats"><div><b>{trains.length}</b><small>comboios recebidos</small></div><div><b>{trains.filter(t=>+(t.delayMinutes??t.delay??0)>0).length}</b><small>com atraso</small></div><div><b>{updated?updated.toLocaleTimeString("pt-PT"):"—"}</b><small>última atualização</small></div></section>
  {alertOpen&&<section className="alertsPanel" ref={alertsPanelRef}><div className="alertsHeading"><h2>🔔 Alertas ferroviários</h2><button onClick={()=>setAlertOpen(false)} aria-label="Fechar alertas">×</button></div>
@@ -396,20 +404,22 @@ function App(){
  {scheduleType==='date'&&<label>Data do alerta<input type="date" value={alertDate} onChange={e=>setAlertDate(e.target.value)}/></label>}
  {scheduleType==='monthly'&&<><label>Dia do mês<select value={monthDay} onChange={e=>setMonthDay(e.target.value)}>{Array.from({length:31},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label><label>Ano (opcional)<input type="number" min="2020" max="2100" placeholder="Todos os anos" value={monthYear} onChange={e=>setMonthYear(e.target.value)}/></label><small>Nos meses sem esse dia, o alerta não é executado.</small></>}
  {scheduleType==='weekly'&&<fieldset><legend>Dias da semana</legend>{['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map((d,i)=><label key={d} style={{display:'inline-flex',gap:4,marginRight:12,alignItems:'center'}}><input type="checkbox" checked={alertDays.includes(i)} onChange={e=>setAlertDays(v=>e.target.checked?[...v,i].sort():v.filter(x=>x!==i))}/>{d}</label>)}</fieldset>}
- <label><input type="checkbox" checked={notifyBefore} onChange={e=>setNotifyBefore(e.target.checked)}/> Pré-aviso antes da chegada prevista</label>
+ <label><input type="checkbox" checked={notifyBefore} onChange={e=>setNotifyBefore(e.target.checked)}/> Pré-aviso antes da chegada ou partida prevista</label>
  <label><input type="checkbox" checked={notifyOnArrival} onChange={e=>setNotifyOnArrival(e.target.checked)}/> Avisar quando a passagem pela estação for detetada (não confirma paragem)</label>
+ {alertScope==="combined"&&alertEvent!=="arrival"&&<label><input type="checkbox" checked={notifyOnDepartureDetected} onChange={e=>setNotifyOnDepartureDetected(e.target.checked)}/> Avisar quando a fonte reportar a partida (sem confirmação GPS)</label>}
  {editingAlertId&&<label><input type="checkbox" checked={alertEnabled} onChange={e=>setAlertEnabled(e.target.checked)}/> Alerta ativo</label>}
  <div className="alertFormActions"><button onClick={addAlert}>{editingAlertId?"Guardar alterações":"+ Guardar alerta"}</button>
  {editingAlertId&&<button type="button" onClick={()=>{resetAlertEditor();setAlertMsg("Edição cancelada. Nenhum alerta foi alterado.")}} className="secondary">Cancelar edição</button>}</div><button onClick={enableNotifications} className="secondary">Autorizar notificações</button><button onClick={testNotification} className="secondary">🔔 Testar notificação local</button><button onClick={async()=>{setAlertMsg('A verificar o registo Firebase…');try{setAlertMsg(await initPush(LOCAL_API,getSavedAlerts()))}catch(e){setAlertMsg(`Push não configurado: ${e.message}`)}}} className="secondary">☁️ Ativar push em segundo plano</button><button onClick={async()=>{try{const r=await scheduleRemotePushTest();setAlertMsg(`Teste remoto agendado para daqui a ${r.delay_seconds} segundos. Fecha agora a APK e bloqueia o ecrã.`)}catch(e){setAlertMsg('Teste remoto: '+e.message)}}} className="secondary">📡 Testar push remoto (60 segundos)</button></div>
  {alertMsg&&<p role="status">{alertMsg}</p>}
- <div className="alertRules">{alerts.length===0?<p>Sem alertas configurados.</p>:alerts.map(a=><div className="alertRule" key={a.id}><span><b>{a.scope==='station'?'Estação':a.scope==='combined'?'Comboio + estação':'Comboio'}: {a.target}{a.station?' → '+a.station:''}</b>{a.enabled===false&&<small className="alertPaused">Pausado</small>}<small>{a.event==='both'?'Chegada e partida':a.event==='arrival'?'Chegada':'Partida'} · {a.notifyBefore!==false?`${a.lead} min antes`:''}{a.notifyOnArrival?' · passagem detetada':''} · {scheduleLabel(a)}</small></span><div className="alertRuleActions"><button type="button" onClick={()=>editAlert(a)} aria-label={`Editar alerta ${a.target}`}>Editar</button><button type="button" onClick={()=>removeAlert(a.id)} aria-label={`Remover alerta ${a.target}`}>Remover</button></div></div>)}</div>
+ <div className="alertRules">{alerts.length===0?<p>Sem alertas configurados.</p>:alerts.map(a=><div className="alertRule" key={a.id}><span><b>{a.scope==='station'?'Estação':a.scope==='combined'?'Comboio + estação':'Comboio'}: {a.target}{a.station?' → '+a.station:''}</b>{a.enabled===false&&<small className="alertPaused">Pausado</small>}<small>{a.event==='both'?'Chegada e partida':a.event==='arrival'?'Chegada':'Partida'} · {a.notifyBefore!==false?`${a.lead} min antes`:''}{a.notifyOnArrival?' · passagem detetada':''}{a.notifyOnDepartureDetected?' · partida reportada':''} · {scheduleLabel(a)}</small></span><div className="alertRuleActions"><button type="button" onClick={()=>editAlert(a)} aria-label={`Editar alerta ${a.target}`}>Editar</button><button type="button" onClick={()=>removeAlert(a.id)} aria-label={`Remover alerta ${a.target}`}>Remover</button></div></div>)}</div>
  </section>}
  <div id="map"/>
  <aside><details className="trainList" open={window.innerWidth>750}><summary>Comboios ({filtered.length})</summary>{filtered.slice(0,100).map((t,i)=>{let d=+(t.delayMinutes??t.delay??0);return <article key={i} onClick={()=>setSel(t)}><b>🚆 {n(t.trainNumber??t.number??t.id)}</b><span className={d>0?"late":"ok"}>{d>0?`+${d} min`:"A horas"}</span><small>{n(t.origin?.designation??t.origin)} → {n(t.destination?.designation??t.destination)}</small></article>})}</details></aside>
  {onboardTrain&&<OnboardPanel key={onboardSession.id} train={onboardTrain} feedReceivedAt={onboardReceivedAt} onEnd={()=>{setOnboardSession(null);updateOnboardGps(null)}} onPosition={updateOnboardGps} onCenter={centerOnboard} onShowMap={showOnboardMap} onRequestNotification={requestAlertPermission} onNotify={showNotification}/>}
- {onboardTrain&&onboardTrain.type!=="FT"&&!sel&&<OperationalPanel number={onboardTrain.trainNumber??onboardTrain.number??onboardTrain.id} date={onboardTrain.serviceDate} proxyBase={LOCAL_API}/>}
  {sel&&<div className="trainDialogBackdrop" onClick={()=>setSel(null)}><div className="card trainDialog" role="dialog" aria-modal="true" aria-label="Detalhes do comboio" onClick={e=>e.stopPropagation()}><button type="button" className="trainDialogClose" aria-label="Fechar detalhes do comboio" onClick={()=>setSel(null)}>×</button><button type="button" className="onboardStart" onClick={()=>startOnboard(sel)}>🚆 Estou a bordo</button><h2>🚆 {n(sel.trainNumber??sel.number??sel.id)}</h2>{selectedQuality&&<p className="etaNote" role="status">{positionQualityLabel(selectedQuality)}</p>}<p><b>{n(sel.origin?.designation??sel.origin)}</b> → <b>{n(sel.destination?.designation??sel.destination)}</b></p>{sel.type==="FT"?<><p><b>Fertagus · GPS TML GO Hub</b></p><p>Veículo: {n(sel.vehicleId)} · Viagem: {n(sel.tripId)}</p><p>Última posição: {new Date(sel.positionTimestamp).toLocaleTimeString("pt-PT")}</p><p>Latitude: {Number(sel.latitude).toFixed(5)} · Longitude: {Number(sel.longitude).toFixed(5)}</p><small>Destino, atraso e ETA não disponíveis nesta fonte.</small></>:<><p>Atraso: <strong className={+(sel.delayMinutes??sel.delay??0)>0?"late":"ok"}>{(sel.delayMinutes??sel.delay)==null?"Não indicado":+(sel.delayMinutes??sel.delay)>0?`+${sel.delayMinutes??sel.delay} min`:"A horas"}</strong></p><p>Serviço: <b>{n(sel.service??sel.serviceCode)}</b></p><p>Estado: {n(sel.status)} · Última: {n(sel.lastStation)}</p><p>Próxima: {n(sel.nextStop?.designation??sel.nextStop)}</p><section className="etaSection"><h3>🕒 Chegadas estimadas (ETA)</h3><p className="etaNote">Atualizado: {updated?updated.toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"—"} · {updated&&clock-updated>120000?"⚠️ Dados com mais de 2 minutos":"Dados da última consulta"}</p><p className="etaNote">Percurso: {etaProgress(sel).lastIndex>=0?`${etaProgress(sel).lastIndex+1} de ${etaProgress(sel).stops.length} estações alcançadas (última conhecida)` :"posição no percurso não confirmada"}</p><p className="etaNote">Horário previsto + atraso atual, quando disponível. Estimativa sujeita a alterações. *Contagem aproximada, dependente do dia de circulação.</p>{trainStopsEta(sel).length? <div className="etaStops">{trainStopsEta(sel).map(stop=><div className="etaStop" key={stop.key}><b>{stop.station}</b><span>Horário: {stop.scheduled??'—'}</span><strong>ETA: {stop.eta??'indisponível'}</strong>{stop.eta&&minutesUntil(stop.eta,clock)!==null&&<span className="etaCountdown">Dentro de {minutesUntil(stop.eta,clock)} min*</span>}<small>{stop.source==='calculado'?'Calculado com o atraso atual':stop.source==='fonte'?'Estimativa fornecida pela fonte':'Dados insuficientes'}</small></div>)}</div>:<p>Não há horários de paragem disponíveis para calcular o ETA.</p>}</section><p>Fonte da posição: <b>{sel.source||"WebApp Comboios Live — Rui Costa"}</b></p>{sel.operationalSource&&sel.operationalSource!==sel.source&&<p>Fonte operacional: <b>{sel.operationalSource}</b></p>}<OperationalPanel number={sel.trainNumber??sel.number??sel.id} date={sel.serviceDate} proxyBase={LOCAL_API}/>
  {sel.positionKind?.includes("estimated")&&<small>Posição estimada por horário/estado CP, não GPS; circulação não necessariamente confirmada.</small>}<p className="via">Ligação: {sel.positionKind?"CP/TML independente":"RJP API / Cloudflare Worker"}</p><small>Posição e estado dependem da fonte dinâmica disponível. Informação não destinada a segurança da exploração.</small></>}</div></div>}
+ {plannerOpen&&<JourneyPlanner onClose={()=>setPlannerOpen(false)} onConfigureAlert={configurePlannerAlert}/>}
+ {operationalSearch&&<div className="jpOverlay" role="dialog" aria-modal="true" aria-label="Consulta do comboio"><div className="jpPanel"><div className="jpHeader"><h2>Comboio {operationalSearch}</h2><button onClick={()=>setOperationalSearch(null)}>Voltar ao mapa</button></div><OperationalPanel number={operationalSearch} proxyBase={LOCAL_API} expanded/></div></div>}
  <footer>Fontes: {pilotMode?<><b>CP GTFS + TML independentes</b> · <b>Comboios Live (reserva; fonte dos alertas legados)</b></>:<b>Comboios Live — Rui Costa (CP)</b>} · <b>IP (consulta operacional)</b> · <b>TML GO Hub (Fertagus)</b> · As posições estimadas não são GPS nem confirmam circulação. · Não destinada à segurança da exploração.</footer></main>
 }
 createRoot(document.getElementById("root")).render(<App/>);

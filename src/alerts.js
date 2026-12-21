@@ -2,6 +2,7 @@ import {activeSchedule} from './schedule.js';
 export const ALERTS_KEY='rjp_train_alerts_v26';
 export const ALERT_LOG_KEY='rjp_train_alert_log_v26';
 export function clean(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
+const stationKey=s=>clean(s).replace(/[^a-z0-9]+/g,' ').trim();
 export function timeToday(hhmm,now=new Date()){
  if(!/^\d{1,2}:\d{2}$/.test(String(hhmm??'')))return null;
  const [h,m]=hhmm.split(':').map(Number);if(h>23||m>59)return null;
@@ -17,8 +18,8 @@ export function alertCandidates(trains,alerts,now=new Date()){
    if(['train','combined'].includes(rule.scope)&&clean(id)!==clean(rule.target))continue;
    for(const stop of train.trainStops||[]){
     const station=stop?.station?.designation||'';
-    if(rule.scope==='station'&&clean(station)!==clean(rule.target))continue;
-    if(rule.scope==='combined'&&clean(station)!==clean(rule.station))continue;
+    if(rule.scope==='station'&&stationKey(station)!==stationKey(rule.target))continue;
+    if(rule.scope==='combined'&&stationKey(station)!==stationKey(rule.station))continue;
     for(const type of ['arrival','departure']){
      if(rule.event!=='both'&&rule.event!==type)continue;
      const time=type==='arrival'?(stop.ETA||stop.arrival):(stop.ETD||stop.departure);
