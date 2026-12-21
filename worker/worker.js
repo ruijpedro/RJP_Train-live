@@ -1,3 +1,4 @@
+import {ipJourneyUrl,normalizeIpJourney,validOperationalLookup} from "../src/v2/ip-operational.js";
 const FEED='https://comboios.ruicosta.pt/api/cache/trains/active';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type','Cache-Control':'no-store'};
 const json=(x,status=200)=>Response.json(x,{status,headers:cors});
@@ -142,6 +143,24 @@ export default {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const u=new URL(request.url);
   if(u.pathname==='/'||u.pathname==='/health')return json({ok:true,service:'RJP Train Live API',version:'2.9.1',source:'Comboios Live — Rui Costa'});
+  // Public IP journey lookup. No credentials; bounded query + cache.
+  if(u.pathname.startsWith('/api/ip/trains/')&&request.method==='GET'){
+   const parts=u.pathname.split('/').filter(Boolean);
+   let req;try{if(parts.length!==5)throw Error('invalid');req=validOperationalLookup(parts[3],parts[4]);}catch{return json({ok:false,error:'Consulta IP inválida'},400)}
+   const cacheKey=new Request(u.origin+'/api/ip/trains/'+req.number+'/'+req.date);
+   const cache=typeof caches!=='undefined'?caches.default:null;
+   try{const hit=await cache?.match(cacheKey);if(hit)return hit;}catch{}
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
+   try{
+    const r=await fetch(ipJourneyUrl(req.number,req.date),{headers:{Accept:'application/json'},signal:controller.signal});
+    if(!r.ok)return json({ok:false,source:'IP',upstreamStatus:r.status},502);
+    const normalized=normalizeIpJourney(await r.json(),req);
+    const response=Response.json(normalized,{headers:{...cors,'Cache-Control':'public,max-age=120'}});
+    try{await cache?.put(cacheKey,response.clone())}catch{}
+    return response;
+   }catch{return json({ok:false,source:'IP',error:'sem-resposta-utilizavel'},502)}
+   finally{clearTimeout(timer)}
+  }
   // Optional official CP timetable/journey API. Disabled until CP access is authorized
   // and configured; never affects the existing live-position feed.
   if(u.pathname.startsWith('/api/cp/')&&request.method==='GET'){

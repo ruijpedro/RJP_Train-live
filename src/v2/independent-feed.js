@@ -27,6 +27,7 @@ export function adaptTrain(v,train=null,{gps=false}={}){
   source:gps?"TML GO Hub (posições reais)":
     kind==="cp-estimated"?"CP + GTFS (estimativa)":"GTFS CP (previsão horária)",
   positionKind:kind,isGps:gps,estimateBasis:gps?null:v.basis??null,
+  serviceDate:v.date??null,
   positionTimestamp:v.position?.observedAt??null
  };
 }
@@ -65,10 +66,14 @@ async function refreshSmallCpSample(trains,date,now,transport){
   }catch(e){queries.set(number,{number,date,success:false,checkedAt:Date.now()})}
  }
 }
-export async function fetchIndependentTrains({now=Date.now(),transport=fetchRemoteJson,sampleCP=true}={}){
- const day=await getDay(now,transport);
- let live=null;
- try{live=await transport(TML_URL,{timeoutMs:12000})}catch(e){console.warn("TML indisponível:",e?.message)}
+export async function fetchIndependentTrains({now=Date.now(),transport=fetchRemoteJson,sampleCP=false}={}){
+ const livePromise=Promise.resolve().then(()=>transport(TML_URL,{timeoutMs:10000})).catch(()=>null);
+ let day;
+ try{day=await getDay(now,transport)}catch(e){
+  if(dayCache?.date===currentLisbon(now).date&&now-dayCache.cachedAt<12*3600000)day=dayCache.day;
+  else throw e;
+ }
+ const live=await livePromise;
  // Direct CP operational queries are asynchronous and rate-limited.
  // They must never delay first-map rendering on slow CP endpoints.
  if(sampleCP)void refreshSmallCpSample(day.trains,day.date,now,transport)
@@ -93,7 +98,7 @@ const cpGpsIdentified=cpGps.filter(v=>v.match?.validated&&/^\d{1,6}$/.test(Strin
  if(!unique.size)throw Error("Sem posições CP independentes neste instante");
  const trainList=[...unique.values()];
  return {trains:trainList,source:"CP GTFS + TML",
-  gpsCount:gps.length,estimateCount:scheduled.length,
+  gpsCount:gps.length,estimateCount:scheduled.length,tmlAvailable:live!==null,
   // Do not pass schedule-only trains as actual movements to notification rules.
   alertEligible:trainList.filter(t=>t.positionKind==="operator-gps"||t.positionKind==="cp-estimated")
  };

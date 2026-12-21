@@ -2,6 +2,9 @@ name: Deploy RJP Live Proxy
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/v2/ip-operational.js', 'worker/worker.js']
 
 jobs:
   deploy:
@@ -30,6 +33,10 @@ jobs:
               sys.exit(1)
           print("Formato das credenciais válido (sem mostrar valores).")
           PY
+      - name: Test IP adapter and Worker syntax
+        run: |
+          node --test tests/ip-operational.test.mjs
+          node --check worker/worker.js
       - name: Deploy Cloudflare Worker
         working-directory: worker
         env:

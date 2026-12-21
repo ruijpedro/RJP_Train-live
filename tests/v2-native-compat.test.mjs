@@ -10,7 +10,7 @@ test("migration must retain original appId and updater/push native plugins",()=>
  assert.ok(pkg.dependencies["@capacitor/push-notifications"]);
  assert.ok(pkg.dependencies["@capacitor/local-notifications"]);
 });
-test("migration is gated and original push/alert state remains intact",()=>{
+test("pilot preference is gated and original push/alert state remains intact",()=>{
  const main=read("src/main.jsx");
  assert.match(main,/VITE_RJP_V2_MIGRATION==="1"/);
  assert.match(main,/rjp_train_v2_pilot_opt_in/);
@@ -32,8 +32,10 @@ test("the production OTA manifest is untouched",()=>{
 
 test("legacy FCM alert source is preserved even when independent map is on",()=>{
  const main=read("src/main.jsx");
- assert.match(main,/fetchOriginalFeed\(\)\.then\(\(\{trains\}\)=>/);
- assert.match(main,/dispatchAlerts\(trains,getSavedAlerts\(\),new Date\(\),sendAlert\)/);
+ assert.match(main,/legacy:fetchOriginalFeed/);
+ assert.match(main,/key==="legacy"&&snapshot\.legacy\.state==="ok"/);
+ assert.match(main,/dispatchAlerts\(snapshot\.legacy\.trains,getSavedAlerts\(\),new Date\(\),sendAlert\)/);
+ assert.doesNotMatch(main,/dispatchAlerts\(snapshot\.(?:trains|independent)/);
  assert.doesNotMatch(main,/dispatchAlerts\(independent\.alertEligible/);
 });
 test("pilot selection does not reclassify GTFS-only markers as GPS",()=>{
