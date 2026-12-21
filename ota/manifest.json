@@ -1,7 +1,7 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.12.48",
-  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.48/rjp-train-live-ota-2.12.48.zip",
-  "notes": "OTA 2.12.48 — qualidade, proveniência e atualidade da posição ferroviária",
-  "checksum": "2be8c21b58b80ae64fab2d67d00e32fe5f1190e0382dec13c05fa2416d108e29"
+  "version": "2.12.49",
+  "url": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.49/rjp-train-live-ota-2.12.49.zip",
+  "notes": "OTA 2.12.49 — motor redundante e consulta operacional IP",
+  "checksum": "34e96e4af233e6c80250d9f692c469949385a31e51e9086cbc34dec9f9e817f4"
 }
