@@ -35,7 +35,7 @@ jobs:
           PY
       - name: Test operational adapters and Worker syntax
         run: |
-          node --test tests/ip-operational.test.mjs tests/departure-evidence.test.mjs tests/train-status.test.mjs
+          node --test tests/ip-operational.test.mjs tests/departure-evidence.test.mjs tests/train-status.test.mjs tests/delay.test.mjs
           node --check worker/worker.js
       - name: Deploy Cloudflare Worker
         working-directory: worker

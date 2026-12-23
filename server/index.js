@@ -1,3 +1,4 @@
+import {normalizeLegacyDelay,numericDelay} from "../src/delay.js";
 
 import express from "express";
 import cors from "cors";
@@ -25,11 +26,9 @@ function ruicosta(x){
  const lon=Number(live.longitude ?? fixed.longitude);
  const stops=Array.isArray(fixed.trainStops)?fixed.trainStops:[];
  const number=live.trainNumber??fixed.trainNumber??db.trainNumber??x.train_id;
- const delaySec=Number(live.delay);
- const delayMin=Number.isFinite(delaySec)?Math.round(delaySec/60):Number(fixed.delay||0);
  const status=live.status??fixed.status??x.status;
  const lastCode=live.lastStation??fixed.lastStationCode;
- let lastStop=stops.find(s=>s?.station?.code===lastCode);
+ let lastStop=lastCode==null?null:stops.find(s=>String(s?.station?.code)===String(lastCode));
  let idx=lastStop?stops.indexOf(lastStop):-1;
  let next=idx>=0&&idx<stops.length-1?stops[idx+1]:null;
  return {
@@ -41,8 +40,7 @@ function ruicosta(x){
    destination:db?.trainDestination?.designation??fixed?.trainDestination?.designation??stops.at(-1)?.station?.designation,
    latitude:Number.isFinite(lat)?lat:null,
    longitude:Number.isFinite(lon)?lon:null,
-   delayMinutes:delayMin,
-   delaySeconds:Number.isFinite(delaySec)?delaySec:null,
+   ...normalizeLegacyDelay(live,fixed,stops,idx),
    status,
    lastStation:lastStop?.station?.designation??lastCode,
    lastStationCode:lastCode,
@@ -65,7 +63,7 @@ function generic(t,source){
   id:String(t.id??t.trainNumber??t.number??""),
   trainNumber:t.trainNumber??t.number??t.id,
   latitude:Number.isFinite(lat)?lat:null,longitude:Number.isFinite(lon)?lon:null,
-  delayMinutes:Number(t.delayMinutes??t.delay??0)||0,source};
+  delayMinutes:numericDelay(t.delayMinutes),source};
 }
 async function source(name,url,parser=generic){
  try{let j=await getJson(url);return{name,ok:true,trains:arr(j).map(x=>parser(x,name))}}

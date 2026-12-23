@@ -226,3 +226,5 @@ main>.otaStatus{position:fixed;bottom:40px;left:12px;right:12px;z-index:1200;bac
 .jpStops,.jpLegAlert{border-top:1px solid #29455f;margin-top:8px;padding:8px 0;font-size:14px}.jpStops summary,.jpLegAlert summary{cursor:pointer;color:#a8d7ff;font-weight:650;min-height:26px}.jpStop{display:flex;justify-content:space-between;gap:8px;padding:6px 0;color:#cbdbeb;font-size:13px}.jpAlertFields{display:grid;gap:10px;padding:10px 0}.jpAlertFields small{line-height:1.45}
 .jpOperationalLink{margin:8px 0;display:block;font-size:13px;color:#8dc9ff}.jpOperationalCompact{margin:8px 0}.jpOperationalCompact summary{color:#8dc9ff;cursor:pointer;font-size:13px}
 @media(max-width:500px){.jpOverlay{padding:10px}.jpHeader h2{font-size:20px}.jpForm{gap:10px;padding:10px}.jpPicker{grid-column:1/-1}.jpJourneyHead b{font-size:17px}}
+
+.delayUnknown{color:#e5b85f}.delayNeutral{color:#b9cbd9}

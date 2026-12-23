@@ -31,7 +31,7 @@ export function normalizeIpJourney(payload,{number,date,now=Date.now()}){
  })).filter(s=>s.station);
  if(!stops.length)throw Error("IP: sem estações reconhecíveis");
  const status=str(raw.SituacaoComboio);
- const delayMatch=status.match(/atraso\s+(?:de\s+)?(\d{1,3})\s*min/i);
+ const delayMatch=status.match(/(?:atraso\s+(?:de\s+)?|atrasad[oa]\s+)(\d{1,3})\s*min/i);
  // Do not assume zero minutes simply because there is no delay field.
  const delayMinutes=delayMatch?Number(delayMatch[1]):null;
  const last=stops.findLast(s=>s.passed===true);

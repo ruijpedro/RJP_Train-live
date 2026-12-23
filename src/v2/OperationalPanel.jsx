@@ -9,7 +9,7 @@ async function getOperational(number,date,proxyBase){
  const key=number+":"+date,old=cache.get(key);
  if(old&&Date.now()-old.checkedAt<TTL)return old;
  if(pending.has(key))return pending.get(key);
- const p=lookupOperationalJourney({number,date,proxyBase,transport:fetchRemoteJson})
+ const p=lookupOperationalJourney({number,date,proxyBase,transport:fetchRemoteJson,preferCp:true})
   .then(data=>({data,checkedAt:Date.now()}))
   .catch(()=>({data:null,checkedAt:Date.now()}))
   .then(x=>{cache.set(key,x);if(cache.size>50)cache.delete(cache.keys().next().value);return x})
@@ -17,7 +17,7 @@ async function getOperational(number,date,proxyBase){
  pending.set(key,p);return p;
 }
 // One journey at a time; no automatic national scanning or GPS claims.
-export default function OperationalPanel({number,date,proxyBase,expanded=false}){
+export default function OperationalPanel({number,date,proxyBase,expanded=false,onResult}){
  const day=date||currentLisbon().date;
  const n=String(number??"").trim();
  const key=n+":"+day;
@@ -25,10 +25,11 @@ export default function OperationalPanel({number,date,proxyBase,expanded=false})
  useEffect(()=>{let active=true;
   try{validOperationalLookup(n,day)}catch{return;}
   const debounce=setTimeout(()=>getOperational(n,day,proxyBase).then(x=>{if(active)setResult({key,...x})}),700);
-  const timer=open?setInterval(()=>setTick(t=>t+1),TTL):null;return()=>{active=false;clearTimeout(debounce);clearInterval(timer)};
- },[key,proxyBase,tick,open]);
- let url;try{url=ipPageUrl(n,day)}catch{return null;}
+  const timer=(open||onResult)?setInterval(()=>setTick(t=>t+1),TTL):null;return()=>{active=false;clearTimeout(debounce);clearInterval(timer)};
+ },[key,proxyBase,tick,open,onResult]);
  const current=result?.key===key?result:null,ip=current?.data;
+ useEffect(()=>{onResult?.(ip??null)},[ip,onResult]);
+ let url;try{url=ipPageUrl(n,day)}catch{return null;}
  return <details className="jpOperationalCompact" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Informação operacional complementar</summary>
   <section className="etaSection" aria-label="Informação operacional">
   {!current?<small>A consultar fontes operacionais…</small>:!ip?<small>Sem informação operacional utilizável. As restantes fontes continuam ativas.</small>:<>

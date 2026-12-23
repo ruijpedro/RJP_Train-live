@@ -24,6 +24,8 @@ export function mergeTrainFeeds(legacy=[],independent=[],{now=Date.now(),preferI
    origin:prior.origin??candidate.origin,destination:prior.destination??candidate.destination,
    trainStops:prior.trainStops?.length?prior.trainStops:candidate.trainStops,
    delayMinutes:prior.delayMinutes??candidate.delayMinutes,
+   delayKind:prior.delayMinutes!=null?prior.delayKind:candidate.delayKind,
+   delayConflict:prior.delayMinutes!=null?prior.delayConflict:candidate.delayConflict,
    lastStation:prior.lastStation??candidate.lastStation,
    nextStop:prior.nextStop??candidate.nextStop,
    status:prior.status??candidate.status,
@@ -44,7 +46,7 @@ export async function collectRedundantFeeds({legacy,independent,now=()=>Date.now
    const data=await fetcher();
    if(!Array.isArray(data?.trains)||!data.trains.length)throw Error("Sem dados utilizáveis");
    const receivedAt=now();
-   state[key]={state:"ok",source:data.source,count:data.trains.length,gpsCount:data.gpsCount??null,estimateCount:data.estimateCount??null,tmlAvailable:data.tmlAvailable??null,
+   state[key]={state:"ok",source:data.source,count:data.trains.length,
     trains:data.trains.map(t=>({...t,feedReceivedAt:receivedAt}))};
   }catch(e){state[key]={state:"unavailable",trains:[],message:String(e?.message??e).slice(0,160)}}
   onUpdate(result(),key);

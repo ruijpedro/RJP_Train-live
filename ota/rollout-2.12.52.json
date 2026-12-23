@@ -1,0 +1,7 @@
+{
+  "version": "2.12.52",
+  "distribution": "all",
+  "compatibility": "native-optional",
+  "feature": "delay-reliability-operational-fusion",
+  "delivery": "r2-primary-github-mirror"
+}

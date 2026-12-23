@@ -1,3 +1,4 @@
+import {numericDelay} from "./delay.js";
 // Presentation-only ETA calculations. Never changes push rules or server scheduling.
 export function clockMinutes(value){
  if(value==null)return null;
@@ -12,19 +13,20 @@ export function formatMinutes(minutes){
  const value=((Math.round(minutes)%1440)+1440)%1440;
  return `${String(Math.floor(value/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}`;
 }
-export function trainDelay(train){
- const value=train?.delayMinutes??train?.delay;
- if(value===null||value===undefined||value==='')return null;
- const delay=Number(value);
- return Number.isFinite(delay)?delay:null;
-}
+export function trainDelay(train){return numericDelay(train?.delayMinutes);}
 export function stopEta(stop,train){
- const scheduled=clockMinutes(stop?.arrival??stop?.scheduledArrival??stop?.arrivalTime??stop?.ETA);
+ const arrival=clockMinutes(stop?.arrival??stop?.scheduledArrival??stop?.arrivalTime);
+ const departure=clockMinutes(stop?.departure??stop?.scheduledDeparture??stop?.departureTime);
+ const eta=clockMinutes(stop?.ETA??stop?.eta??stop?.estimatedArrival??stop?.predictedArrival);
+ const etd=clockMinutes(stop?.ETD??stop?.etd??stop?.estimatedDeparture??stop?.predictedDeparture);
+ // A departure is only compared with a departure. Never use ETA as a scheduled time.
+ const useArrival=arrival!==null||(departure===null&&eta!==null);
+ const scheduled=useArrival?arrival:departure;
+ const reported=useArrival?eta:etd;
  const delay=trainDelay(train);
- const reported=clockMinutes(stop?.estimatedArrival??stop?.predictedArrival);
  return {scheduled:scheduled===null?null:formatMinutes(scheduled),eta:reported!==null?formatMinutes(reported):(scheduled!==null&&delay!==null?formatMinutes(scheduled+delay):null),delay,source:reported!==null?'fonte':scheduled!==null&&delay!==null?'calculado':'indisponível'};
 }
-export function trainStopsEta(train){return (Array.isArray(train?.trainStops)?train.trainStops:[]).map((stop,index)=>({key:String(stop?.station?.code??index)+'-'+index,station:stop?.station?.designation??stop?.station?.code??'Estação',...stopEta(stop,train)}));}
+export function trainStopsEta(train){return (Array.isArray(train?.trainStops)?train.trainStops:[]).map((stop,index)=>({key:String(stop?.station?.code??index)+'-'+index,station:stop?.station?.designation??stop?.station?.code??'Estação',arrival:stop?.arrival??stop?.scheduledArrival??null,departure:stop?.departure??stop?.scheduledDeparture??null,arrivalForecast:stop?.ETA??stop?.eta??stop?.estimatedArrival??null,departureForecast:stop?.ETD??stop?.etd??stop?.estimatedDeparture??null,...stopEta(stop,train)}));}
 
 // Presentation helpers: no mutation of alert rules, Firebase tokens or Worker state.
 export function minutesUntil(hhmm, now=new Date()){
