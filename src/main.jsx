@@ -21,6 +21,7 @@ import OperationalPanel from "./v2/OperationalPanel.jsx";
 import JourneyPlanner from "./v2/JourneyPlanner.jsx";
 import OnboardPanel from "./OnboardPanel.jsx";
 import {onboardTrainId} from "./onboard.js";
+import {createOnboardSession,matchesOnboardSession} from "./v2/onboard-journey.js";
 import {assessTrainPosition,positionQualityLabel} from "./position-quality.js";
 const DEFAULT_API="https://rjp-train-live-api.rjpedro.workers.dev/api";
 const BUILD_API=(import.meta.env.VITE_API_URL||"").replace(/\/$/,"");
@@ -75,12 +76,12 @@ async function requestAlertPermission(){
  if(!('Notification'in window))return false;
  return (await Notification.requestPermission())==='granted';
 }
-async function showNotification(title,body,tag){
+async function showNotification(title,body,tag,source="Comboios Live — Rui Costa"){
  if(Capacitor.isNativePlatform()){
   const permission=await LocalNotifications.checkPermissions();
   if(permission.display!=='granted')return false;
   const id=(Math.abs([...String(tag)].reduce((n,c)=>(n*31+c.charCodeAt(0))|0,17))%2147483646)+1;
-  await LocalNotifications.schedule({notifications:[{id,title,body,channelId:'rail_alerts',smallIcon:'ic_stat_rail',schedule:{at:new Date(Date.now()+1000)},extra:{source:'Comboios Live — Rui Costa'}}]});
+  await LocalNotifications.schedule({notifications:[{id,title,body,channelId:'rail_alerts',smallIcon:'ic_stat_rail',schedule:{at:new Date(Date.now()+1000)},extra:{source}}]});
   return true;
  }
  if('Notification'in window&&Notification.permission==='granted'){
@@ -366,16 +367,18 @@ function App(){
    mapRef.current?.getContainer().scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
  }
  function startOnboard(train){
-   const id=onboardTrainId(train);
-   if(!id)return;
-   setOnboardSession({id,snapshot:train});
+   const session=createOnboardSession(train);
+   if(!session)return;
+   setOnboardSession(session);
    setSel(null);
  }
+ const onboardMatches=t=>matchesOnboardSession(onboardSession,t,Date.now());
  const onboardFresh=onboardSession?(onboardSession.id.startsWith('FT:')?
-    (fertagusFeed.trains.find(t=>onboardTrainId(t)===onboardSession.id)||trains.find(t=>onboardTrainId(t)===onboardSession.id)):
-    trains.find(t=>onboardTrainId(t)===onboardSession.id)):null;
+    (fertagusFeed.trains.find(onboardMatches)||trains.find(onboardMatches)):
+    trains.find(onboardMatches)):null;
   const onboardTrain=onboardSession?(onboardFresh||onboardSession.snapshot):null;
   const onboardReceivedAt=onboardFresh?(fertagusFeed.trains.includes(onboardFresh)?fertagusFeed.receivedAt:onboardFresh.feedReceivedAt??updated):null;
+  const onboardOperationalReceivedAt=onboardFresh?(onboardFresh.operationalReceivedAt??onboardFresh.feedReceivedAt??null):null;
   const selectedFresh=sel?(sel.type==='FT'?fertagusFeed.trains.find(t=>onboardTrainId(t)===onboardTrainId(sel)):trains.find(t=>onboardTrainId(t)===onboardTrainId(sel))):null;
   const selectedDate=sel?.serviceDate||currentLisbon(clock).date;
   const selectedNumber=sel?.trainNumber??sel?.number??sel?.id;
@@ -386,7 +389,7 @@ function App(){
  let filtered=trains.filter(t=>enabledTypes.includes(trainType(t))&&JSON.stringify(t).toLowerCase().includes(q.toLowerCase()));
  return <main><header><div><div className="brand"><img src={`${BASE}icons/icon-192.png`} className="brandIcon" alt="RJP Train Live"/><h1>RJP TRAIN LIVE <em>v{APP_VERSION}</em></h1></div><small>Tráfego Ferroviário em Portugal • Rede • Comboios • Estações • Atrasos</small></div><div className="sourceBox"><div className="live"><i className={status.startsWith("Online")?"on":""}/>{status}</div><small>CP: <b>Comboios Live + GTFS/TML</b> · IP: <b>consulta operacional</b> · Fertagus: <b>TML GO Hub</b></small></div></header>
  <nav><input placeholder="Pesquisar comboio, estação ou linha…" value={q} onChange={e=>setQ(e.target.value)}/><button className={loading?"refresh loading":"refresh"} onClick={load} disabled={loading}><span>↻</span>{loading?" A atualizar…":" Atualizar agora"}</button><button type="button" onClick={()=>setPlannerOpen(true)}>Planear viagem</button>{/^\d{1,6}$/.test(q.trim())&&<button type="button" onClick={()=>setOperationalSearch(q.trim())}>Consultar nº</button>}<button className="alertsButton" onClick={()=>setAlertOpen(v=>!v)}>🔔 Alertas ({alerts.length})</button><button onClick={checkOta} disabled={otaBusy}>⬇ Verificar OTA</button>{otaCandidate&&<button onClick={applyOta} disabled={otaBusy}>Instalar {otaCandidate.version}</button>}</nav><div className="versionStatus" role="status"><b>Versão instalada: {APP_VERSION}</b><span className={"versionStatusLabel "+versionStatus.state}>{versionStatus.state==="checking"?"A verificar atualização…":versionStatus.state==="offline"?"Não foi possível verificar":versionStatus.state==="available"?"Atualização disponível: "+versionStatus.latest:"Aplicação atualizada"}</span>
- <details className="v2PilotPanel"><summary>Estado das fontes</summary><div className="v2PilotContent"><p>Comboios Live: {feedHealth.legacy==="ok"?"Disponível":feedHealth.legacy==="pending"?"A consultar":"Indisponível"}</p><p>GTFS/TML: {feedHealth.independent==="ok"?`${feedHealth.estimateCount??0} previsões · ${feedHealth.gpsCount??0} GPS`:feedHealth.independent==="pending"?"A consultar":"Indisponível"}</p>{feedHealth.tmlAvailable===false&&<p>TML CP: sem resposta</p>}<p>Fertagus: {fertagusFeed.receivedAt&&clock-fertagusFeed.receivedAt<120000?`${fertagusFeed.trains.length} posições GPS recebidas`:"sem posição recente confirmada"}</p><p>CP oficial: acesso dependente de autorização. IP: consulta por número, sem GPS. Train Status PT: integração condicionada a autorização.</p><small>O GPS validado tem prioridade; os horários são estimativas. Os alertas continuam na fonte original.</small></div></details>
+ <details className="v2PilotPanel"><summary>Estado das fontes</summary><div className="v2PilotContent"><p>Comboios Live: {feedHealth.legacy==="ok"?"Disponível":feedHealth.legacy==="pending"?"A consultar":"Indisponível"}</p><p>GTFS/TML: {feedHealth.independent==="ok"?`${feedHealth.estimateCount??0} previsões · ${feedHealth.gpsCount??0} GPS`:feedHealth.independent==="pending"?"A consultar":"Indisponível"}</p>{feedHealth.tmlAvailable===false&&<p>TML CP: sem resposta</p>}<p>Fertagus: {fertagusFeed.receivedAt&&clock-fertagusFeed.receivedAt<120000?`${fertagusFeed.trains.length} posições GPS recebidas`:"sem posição recente confirmada"}</p><p>CP oficial: acesso dependente de autorização. IP: consulta por número, sem GPS. Train Status PT: integração condicionada a autorização.</p><small>O GPS validado tem prioridade; os horários são estimativas. Os alertas guardados continuam na fonte original; o pré-aviso a bordo usa o percurso operacional disponível.</small></div></details>
  {V2_MIGRATION&&<details className="v2PilotPanel"><summary>Fonte de dados · Ensaio da versão 2.0</summary>
  <div className="v2PilotContent">
  <p><b>Modo atual: {pilotMode?"Motor 2.0 (experimental)":"Original (estável)"}</b></p>
@@ -422,7 +425,7 @@ function App(){
  </section>}
  <div id="map"/>
  <aside><details className="trainList" open={window.innerWidth>750}><summary>Comboios ({filtered.length})</summary>{filtered.slice(0,100).map((t,i)=>{const d=selectDelay(t,null,{receivedAt:t.operationalReceivedAt??t.feedReceivedAt??null,now:Number(clock)});return <article key={i} onClick={()=>setSel(t)}><b>🚆 {n(t.trainNumber??t.number??t.id)}</b><span className={delayClass(d)}>{delayLabel(d)}</span><small>{n(t.origin?.designation??t.origin)} → {n(t.destination?.designation??t.destination)}</small></article>})}</details></aside>
- {onboardTrain&&<OnboardPanel key={onboardSession.id} train={onboardTrain} feedReceivedAt={onboardReceivedAt} onEnd={()=>{setOnboardSession(null);updateOnboardGps(null)}} onPosition={updateOnboardGps} onCenter={centerOnboard} onShowMap={showOnboardMap} onRequestNotification={requestAlertPermission} onNotify={showNotification}/>}
+ {onboardTrain&&<OnboardPanel key={onboardSession.id+"|"+onboardSession.date+"|"+(onboardSession.tripId??"")} session={onboardSession} train={onboardTrain} feedReceivedAt={onboardReceivedAt} operationalReceivedAt={onboardOperationalReceivedAt} proxyBase={LOCAL_API} onEnd={()=>{setOnboardSession(null);updateOnboardGps(null)}} onPosition={updateOnboardGps} onCenter={centerOnboard} onShowMap={showOnboardMap} onRequestNotification={requestAlertPermission} onNotify={showNotification}/>}
  {sel&&<div className="trainDialogBackdrop" onClick={()=>setSel(null)}><div className="card trainDialog" role="dialog" aria-modal="true" aria-label="Detalhes do comboio" onClick={e=>e.stopPropagation()}><button type="button" className="trainDialogClose" aria-label="Fechar detalhes do comboio" onClick={()=>setSel(null)}>×</button><button type="button" className="onboardStart" onClick={()=>startOnboard(sel)}>🚆 Estou a bordo</button><h2>🚆 {n(sel.trainNumber??sel.number??sel.id)}</h2>{selectedQuality&&<p className="etaNote" role="status">{positionQualityLabel(selectedQuality)}</p>}<p><b>{n(selectedOperational?.origin||(sel.origin?.designation??sel.origin))}</b> → <b>{n(selectedOperational?.destination||(sel.destination?.designation??sel.destination))}</b></p>{sel.type==="FT"?<><p><b>Fertagus · GPS TML GO Hub</b></p><p>Veículo: {n(sel.vehicleId)} · Viagem: {n(sel.tripId)}</p><p>Última posição: {new Date(sel.positionTimestamp).toLocaleTimeString("pt-PT")}</p><p>Latitude: {Number(sel.latitude).toFixed(5)} · Longitude: {Number(sel.longitude).toFixed(5)}</p><small>Destino, atraso e ETA não disponíveis nesta fonte.</small></>:<><p>Atraso: <strong className={delayClass(selectedDelay)}>{selectedDelay.minutes===null?"Não confirmado":delayLabel(selectedDelay)}</strong>{selectedDelay.kind==="operational"&&<small> · {selectedDelay.source}</small>}{selectedDelay.conflict&&<small className="delayUnknown"> · fontes divergentes{selectedDelay.kind==="operational"?` (${selectedDelay.otherSource??"outra fonte"}: ${selectedDelay.primary} min)`:""}</small>}</p><p>Serviço: <b>{n(sel.service??sel.serviceCode)}</b></p><details><summary>Estado da fonte da posição</summary><p>{n(sel.status)} · Última indicada: {n(sel.lastStation)} · Próxima indicada: {n(sel.nextStop?.designation??sel.nextStop)}</p></details>{selectedDelay.lastReportedStation&&String(selectedDelay.lastReportedStation).toLowerCase()!==String(sel.lastStation??"").toLowerCase()&&<small className="delayUnknown">Última indicada por {selectedDelay.source}: {selectedDelay.lastReportedStation}. Posição por confirmar.</small>}<JourneyTimeline train={sel} operational={selectedOperational} number={selectedNumber} date={selectedDate} now={Date.now()} receivedAt={selectedReceivedAt} delay={selectedDelay}/><p>Fonte da posição: <b>{sel.source||"WebApp Comboios Live — Rui Costa"}</b></p>{sel.operationalSource&&sel.operationalSource!==sel.source&&<p>Fonte operacional da posição: <b>{sel.operationalSource}</b></p>}<OperationalPanel number={sel.trainNumber??sel.number??sel.id} date={selectedDate} proxyBase={LOCAL_API} onResult={setOperationalInfo}/>
  {sel.positionKind?.includes("estimated")&&<small>Posição estimada por horário/estado CP, não GPS; circulação não necessariamente confirmada.</small>}<p className="via">Ligação: {sel.positionKind?"CP/TML independente":"RJP API / Cloudflare Worker"}</p><small>Posição e estado dependem da fonte dinâmica disponível. Informação não destinada a segurança da exploração.</small></>}</div></div>}
  {plannerOpen&&<JourneyPlanner onClose={()=>setPlannerOpen(false)} onConfigureAlert={configurePlannerAlert}/>}

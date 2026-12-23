@@ -1,11 +1,14 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Capacitor} from '@capacitor/core';
 import {assessTrainPosition,positionQualityLabel} from './position-quality.js';
 import {Geolocation} from '@capacitor/geolocation';
 import {startOnboardLocationWatch,onboardLocationError} from './onboard-location.js';
-import {onboardStops,onboardProgress,onboardArrivalMinutes,gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition,onboardDevicePosition,chooseOnboardPosition} from './onboard.js';
+import {gpsSpeedKmh,validOnboardPosition,onboardViewTransition,onboardFeedPosition,onboardDevicePosition,chooseOnboardPosition} from './onboard.js';
+import {buildOnboardJourney,onboardDestination,onboardReminder,stationChoiceKey} from './v2/onboard-journey.js';
+import {useOperationalJourney} from './v2/use-operational-journey.js';
+import {delayLabel,delayClass} from './delay.js';
 
-export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCenter,onShowMap,onRequestNotification,onNotify}){
+export default function OnboardPanel({session,train,feedReceivedAt,operationalReceivedAt,proxyBase,onEnd,onPosition,onCenter,onShowMap,onRequestNotification,onNotify}){
   const [view,setView]=useState({expanded:true,following:false});
   const viewRef=useRef(view);
   const {expanded,following}=view;
@@ -15,14 +18,26 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
   const [destination,setDestination]=useState('');
   const [lead,setLead]=useState(5);
   const [notifyEnabled,setNotifyEnabled]=useState(false);
-  const [warning,setWarning]=useState('');
-  const notifiedRef=useRef('');
-  const [now,setNow]=useState(()=>new Date());
-  const stations=useMemo(()=>onboardStops(train),[train]);
-  const progress=onboardProgress(train);
-  const selected=stations.find(s=>s.station===destination);
-  const remaining=destination?onboardArrivalMinutes(destination,train,now):null;
+  const [notificationStatus,setNotificationStatus]=useState('');
+  const notifiedRef=useRef(new Set());
+  const activeNoticeRef=useRef('');
+  const [,setNow]=useState(()=>new Date());
   const currentTime=Date.now();
+  const number=String(train?.trainNumber??train?.number??train?.id??'');
+  const date=session.date;
+  const {data:operational}=useOperationalJourney({number,date,proxyBase,enabled:!session.id.startsWith('FT:')});
+  const journey=buildOnboardJourney(train,operational,{number,date,receivedAt:operationalReceivedAt,now:currentTime});
+  const {stations,progress}=journey;
+  const nextStop=journey.nextIndex>=0?journey.stops[journey.nextIndex]:null;
+  const nextTarget=nextStop?onboardDestination(journey,stationChoiceKey(nextStop.station)):null;
+  const target=onboardDestination(journey,destination);
+  const selected=target.station;
+  const remaining=target.remaining;
+  const reminder=onboardReminder(target,lead);
+  const noticeKey=session.id+'|'+date+'|'+destination+'|'+lead;
+  activeNoticeRef.current=noticeKey;
+  const estimateSource=target.event?.basis==='calculated'&&target.event.delaySource?
+    journey.source+' · atraso: '+target.event.delaySource:journey.source;
   const validPosition=onboardDevicePosition(gps,currentTime);
   const quality=assessTrainPosition(train,feedReceivedAt,currentTime);
   const sourcePoint=onboardFeedPosition(train,feedReceivedAt,currentTime);
@@ -65,17 +80,22 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
   },[gpsAttempt]);
 
   useEffect(()=>{const id=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(id)},[]);
-  useEffect(()=>{notifiedRef.current='';setWarning('')},[destination,lead]);
+  useEffect(()=>{setNotificationStatus('')},[destination,lead]);
   useEffect(()=>{
-    if(!destination||remaining===null||remaining>lead)return;
-    setWarning(remaining===0?'A hora prevista da estação de saída foi atingida.':`A estação de saída está prevista dentro de ${remaining} min.`);
-    const key=destination+'|'+lead;
-    if(!notifyEnabled||notifiedRef.current===key)return;
-    notifiedRef.current=key;
+    if(!reminder||!notifyEnabled||notifiedRef.current.has(noticeKey))return;
+    notifiedRef.current.add(noticeKey);
     Promise.resolve(onNotify('🚆 RJP Train Live · Preparar saída',
-      `${destination}: chegada prevista dentro de ${remaining} min. Confirma os anúncios a bordo.`,
-      'onboard-'+key)).catch(console.warn);
-  },[destination,remaining,lead,notifyEnabled,onNotify]);
+      `${reminder.message} Fonte: ${estimateSource}. Confirma os anúncios a bordo.`,
+      'onboard-'+noticeKey,estimateSource)).then(ok=>{
+       if(ok===false){
+        notifiedRef.current.delete(noticeKey);
+        if(activeNoticeRef.current===noticeKey){setNotifyEnabled(false);setNotificationStatus('Aviso não enviado. Podes voltar a ativar as notificações.');}
+       }
+      }).catch(()=>{
+       notifiedRef.current.delete(noticeKey);
+       if(activeNoticeRef.current===noticeKey){setNotifyEnabled(false);setNotificationStatus('Não foi possível enviar o aviso. Tenta novamente.');}
+      });
+  },[noticeKey,reminder?.message,estimateSource,notifyEnabled,onNotify]);
 
   const positionLabel=validPosition?
     `${gps.precise===false?'Localização aproximada':'GPS do telemóvel'} · precisão ±${Number.isFinite(gps.accuracy)&&gps.accuracy>=0?Math.round(gps.accuracy)+' m':'desconhecida'}`:
@@ -101,22 +121,37 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
     </header>
     {expanded&&<div className="onboardBody">
       <button type="button" className="onboardBackToMap" onClick={()=>changeView('map')}>← Voltar ao mapa · Seguir comboio</button>
-      <div className="onboardNext"><small>Próxima estação (segundo a fonte)</small><strong>{nextStation}</strong></div>
+      <div className="onboardNext"><small>{progress.nextEstimated?'Próxima estação estimada pelo horário':'Próxima estação indicada'}</small><strong>{nextStation}</strong>
+      {nextTarget?.event?.forecast&&<small>{nextTarget.event.label==='Chegada'?'Chegada prevista':nextTarget.event.label==='Partida'?'Partida prevista':'Horário previsto'}: <b>{nextTarget.event.forecast}</b>{nextTarget.remaining!==null?' · '+nextTarget.remaining+' min (estimado)':''}</small>}
+      {nextStop?.track&&<small>Linha indicada: {nextStop.track}</small>}</div>
       <div className="onboardProgress" role="progressbar" aria-label="Percurso estimado" aria-valuemin={0}
         aria-valuemax={100} aria-valuenow={progress.percent??undefined}>
         {progress.percent!==null&&<span style={{width:progress.percent+'%'}}/>}
       </div>
-      <small>{progress.percent===null?'Progresso não confirmado':`Última estação conhecida: ${progress.lastIndex+1} de ${progress.total}. Progresso aproximado.`}</small>
+      <small>{progress.percent===null?'Progresso não confirmado':`Última estação indicada: ${progress.lastIndex+1} de ${progress.total}. Progresso aproximado.`}</small>
+      <div className="onboardEta onboardOperational">
+        <span>Atraso: <b className={delayClass(journey.delay)}>{delayLabel(journey.delay)}</b>{journey.delay.source?' · '+journey.delay.source:''}</span>
+        <small>Horários e percurso: {journey.source} · {date}{journey.consultedAt?' · consulta '+new Date(journey.consultedAt).toLocaleTimeString('pt-PT',{timeZone:'Europe/Lisbon'}):''}</small>
+        {!journey.fresh&&<small className="delayUnknown">Sem dados recentes para calcular o pré-aviso.</small>}
+        {journey.delay.conflict&&<small className="delayUnknown">Divergência entre fontes; verifica a hora e a origem dos dados.</small>}
+      </div>
       <label className="onboardLabel">Estação onde vou sair
         <select value={destination} onChange={e=>setDestination(e.target.value)}>
           <option value="">Escolher estação</option>
-          {stations.map(s=><option key={s.key} value={s.station}>{s.station}</option>)}
+          {target.state==='unmatched'&&<option value={destination}>Estação selecionada indisponível na fonte atual</option>}
+          {stations.map(s=><option key={s.key} value={s.value} disabled={s.ambiguous||s.behind}>{s.station}{s.ambiguous?' (ambígua)':s.behind?' (já indicada no percurso)':''}</option>)}
         </select>
       </label>
       {stations.length===0&&<small>Esta fonte não fornece a lista de estações. Podes continuar a acompanhar a localização.</small>}
-      {selected&&<div className="onboardEta"><span>Chegada prevista: <b>{selected.eta||'indisponível'}</b></span>
+      {target.state==='unmatched'&&<small className="delayUnknown">A estação não foi identificada sem ambiguidade. O aviso fica suspenso até voltar a estar disponível ou escolheres outra estação.</small>}
+      {selected&&<div className="onboardEta">
+        {target.state==='passed'||target.state==='behind'?<span>{target.state==='passed'?'Passagem assinalada pela fonte.':'Estação situada até à última indicação do percurso.'} Pré-aviso suspenso.</span>:<>
+        <span>{target.event?.label==='Chegada'?'Chegada prevista':target.event?.label==='Partida'?'Partida prevista':'Horário previsto'}: <b>{target.event?.forecast||'indisponível'}</b></span>
+        {target.event?.scheduled&&<small>Programado: {target.event.scheduled}</small>}
         <span>{remaining===null?'Contagem indisponível':`Faltam aproximadamente ${remaining} min`}</span>
-        <small>ETA da fonte/horário; pode mudar. Não confirma paragem nem circulação.</small></div>}
+        <small>{target.event?.basis==='calculated'?'Estimativa calculada com o atraso':target.event?.basis==='source'?'Previsão comunicada pela fonte':'Sem previsão utilizável'} · {estimateSource}. Não confirma a passagem.</small>
+        </>}
+        </div>}
       <label className="onboardLabel">Fonte de acompanhamento
         <select value={sourceMode} onChange={e=>setSourceMode(e.target.value)}>
           <option value="auto">Automática · GPS / comboio</option>
@@ -141,12 +176,15 @@ export default function OnboardPanel({train,feedReceivedAt,onEnd,onPosition,onCe
           {[3,5,10,15].map(n=><option key={n} value={n}>{n} min antes</option>)}
         </select></label>
         <button type="button" disabled={notifyEnabled} onClick={async()=>{
-          const ok=await onRequestNotification();
-          setNotifyEnabled(ok);
-          if(!ok)setWarning('Notificações não autorizadas. O aviso visual continua disponível.');
+          try{
+            const ok=await onRequestNotification();
+            setNotifyEnabled(ok);
+            setNotificationStatus(ok?'':'Notificações não autorizadas. O aviso visual continua disponível.');
+          }catch{setNotifyEnabled(false);setNotificationStatus('Não foi possível solicitar notificações.');}
         }}>{notifyEnabled?'🔔 Notificações ativas':'🔔 Ativar aviso'}</button>
       </div>
-      {warning&&<p className="onboardWarning" role="status">{warning}</p>}
+      {reminder&&<p className="onboardWarning" role="status">{reminder.message} Confirma os anúncios a bordo.</p>}
+      {notificationStatus&&<p className="onboardWarning" role="status">{notificationStatus}</p>}
       <small>O GPS e o aviso por ETA são acompanhados enquanto a aplicação está ativa. Esta versão não garante GPS em segundo plano nem avisos com a aplicação fechada.</small>
     </div>}
   </section>;

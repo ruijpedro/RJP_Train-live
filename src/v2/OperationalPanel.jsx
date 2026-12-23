@@ -1,39 +1,15 @@
 import React,{useEffect,useState} from "react";
-import {ipPageUrl,validOperationalLookup} from "./ip-operational.js";
-import {lookupOperationalJourney} from "./operational-fallback.js";
+import {ipPageUrl} from "./ip-operational.js";
 import {currentLisbon} from "./estimated-positions.js";
-import {fetchRemoteJson} from "./native-http.js";
-import {isFreshOperational,OPERATIONAL_MAX_AGE} from "./operational-quality.js";
 import {selectDelay,delayLabel} from "../delay.js";
 import JourneyTimeline from "./JourneyTimeline.jsx";
-const cache=new Map(),pending=new Map();
-const TTL=OPERATIONAL_MAX_AGE;
-async function getOperational(number,date,proxyBase){
- const key=JSON.stringify([proxyBase,number,date]),old=cache.get(key);
- if(old&&Date.now()-old.checkedAt<TTL)return old;
- if(pending.has(key))return pending.get(key);
- const p=lookupOperationalJourney({number,date,proxyBase,transport:fetchRemoteJson,preferCp:true})
-  .then(data=>({data,checkedAt:Date.now(),lastGood:data}))
-  .catch(()=>({data:null,checkedAt:Date.now(),lastGood:old?.lastGood??null}))
-  .then(x=>{cache.set(key,x);if(cache.size>50)cache.delete(cache.keys().next().value);return x})
-  .finally(()=>pending.delete(key));
- pending.set(key,p);return p;
-}
+import {useOperationalJourney} from "./use-operational-journey.js";
 // One journey at a time; no automatic national scanning or GPS claims.
 export default function OperationalPanel({number,date,proxyBase,expanded=false,onResult}){
  const day=date||currentLisbon().date;
  const n=String(number??"").trim();
- const key=JSON.stringify([proxyBase,n,day]);
- const [result,setResult]=useState(null),[tick,setTick]=useState(0),[open,setOpen]=useState(expanded);
- useEffect(()=>{let active=true;
-  try{validOperationalLookup(n,day)}catch{return;}
-  const debounce=setTimeout(()=>getOperational(n,day,proxyBase).then(x=>{if(active)setResult({key,...x})}),700);
-  // Check expiration without increasing upstream request cadence.
-  const timer=(open||onResult)?setInterval(()=>setTick(t=>t+1),60000):null;
-  return()=>{active=false;clearTimeout(debounce);clearInterval(timer)};
- },[key,proxyBase,tick,open,onResult]);
- const current=result?.key===key?result:null;
- const ip=isFreshOperational(current?.data,{number:n,date:day})?current.data:null;
+ const [open,setOpen]=useState(expanded);
+ const {current,data:ip}=useOperationalJourney({number:n,date:day,proxyBase,refresh:open||!!onResult});
  const delay=selectDelay(null,ip,{number:n,date:day});
  useEffect(()=>{onResult?.(ip)},[ip,onResult]);
  let url;try{url=ipPageUrl(n,day)}catch{return null;}

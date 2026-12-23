@@ -1,0 +1,7 @@
+{
+  "version": "2.13.1",
+  "distribution": "all",
+  "compatibility": "native-optional",
+  "feature": "onboard-operational-journey",
+  "delivery": "r2-primary-github-mirror"
+}
