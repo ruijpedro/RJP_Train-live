@@ -39,3 +39,7 @@ test("first good result appears without waiting for the slow source",async()=>{
  await new Promise(r=>setImmediate(r));assert.equal(seen.available,true);assert.equal(seen.pending,true);
  resolve({trains:[estimated]});assert.equal((await result).pending,false);
 });
+test("source diagnostics retain actual GPS and estimate counts",async()=>{
+ const r=await collectRedundantFeeds({legacy:async()=>({trains:[base]}),independent:async()=>({trains:[estimated,gps],gpsCount:1,estimateCount:1,tmlAvailable:true}),now:()=>now});
+ assert.equal(r.independent.gpsCount,1);assert.equal(r.independent.estimateCount,1);assert.equal(r.independent.tmlAvailable,true);
+});

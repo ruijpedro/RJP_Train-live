@@ -1,3 +1,4 @@
+import {isFreshOperational} from "./operational-quality.js";
 // Public-facing IP journey service. No credentials; status/timetable only, not GPS.
 // Endpoint is not a documented integration contract; reject unexpected responses.
 export const IP_SOURCE="Infraestruturas de Portugal";
@@ -40,13 +41,13 @@ export function normalizeIpJourney(payload,{number,date,now=Date.now()}){
   status:status||null,delayMinutes,lastReportedStation:last?.station??null,stops,
   obtainedAt:new Date(now).toISOString(),hasRealGps:false};
 }
-export async function lookupIpJourney({number,date,transport,proxyBase,now=Date.now()}){
+export async function lookupIpJourney({number,date,transport,proxyBase,now=Date.now(),requireFresh=false}){
  const v=validOperationalLookup(number,date);
  // A deployed proxy can handle browser CORS; direct public query is a fallback.
  if(proxyBase){
   try{
    const data=await transport(proxyBase.replace(/\/$/,"")+"/ip/trains/"+v.number+"/"+v.date,{timeoutMs:8000});
-   if(data?.schema==="rjp.ip.operational.v1"&&data.number===v.number&&data.date===v.date&&data.hasRealGps===false&&Array.isArray(data.stops)&&data.stops.length)return data;
+   if(data?.schema==="rjp.ip.operational.v1"&&data.number===v.number&&data.date===v.date&&data.hasRealGps===false&&Array.isArray(data.stops)&&data.stops.length&&(!requireFresh||(data.source===IP_SOURCE&&isFreshOperational(data,{...v,now}))))return data;
   }catch{}
  }
  return normalizeIpJourney(await transport(ipJourneyUrl(v.number,v.date),{timeoutMs:8000}),{...v,now});

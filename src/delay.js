@@ -1,3 +1,4 @@
+import {isFreshOperational,freshReceipt} from "./v2/operational-quality.js";
 // Treat missing and ambiguous units as unknown, never as punctuality.
 export function numericDelay(value){
  if(!["number","string"].includes(typeof value)||(typeof value==="string"&&!/^[+-]?\d+(?:\.\d+)?$/.test(value.trim())))return null;
@@ -37,21 +38,28 @@ export function normalizeLegacyDelay(live={},fixed={},stops=[],lastIndex=-1){
   return {delayMinutes:0,delayKind:"reported",delayConflict:false};
  return {delayMinutes:null,delayKind:"unknown",delayConflict:false};
 }
-export function selectDelay(train,operational,{number,date,now=Date.now()}={}){
- const primary=numericDelay(train?.delayMinutes);
- const kind=train?.delayKind??(primary===null?"unknown":"reported");
- const stamp=Date.parse(operational?.obtainedAt??"");
- const match=!!operational&&String(operational.number)===String(number)&&operational.date===date&&Number.isFinite(stamp)&&stamp<=now+30000&&now-stamp<=300000;
- const other=match?numericDelay(operational?.delayMinutes):null;
+export function selectDelay(train,operational,{number,date,now=Date.now(),receivedAt}={}){
+ const delayReceipt=receivedAt===null?null:train?.delayReceivedAt??receivedAt;
+ const primary=receivedAt!==undefined&&!freshReceipt(delayReceipt,now)?null:numericDelay(train?.delayMinutes);
+ const primarySource=train?.delaySource??train?.operationalSource??train?.source??null;
+ const kind=primary===null?"unknown":train?.delayKind??"reported";
+ const match=isFreshOperational(operational,{number,date,now});
+ const fallback=operational?.delayReport;
+ const fallbackStamp=Date.parse(fallback?.obtainedAt??"");
+ const useFallback=match&&numericDelay(operational.delayMinutes)===null&&
+  fallback&&String(fallback.number)===String(number)&&fallback.date===date&&
+  Number.isFinite(fallbackStamp)&&fallbackStamp<=now+30000&&now-fallbackStamp<=300000;
+ const report=match?(useFallback?fallback:operational):null;
+ const other=numericDelay(report?.delayMinutes);
  if(other!==null){
-  const c=operational.comparison,cs=Date.parse(c?.obtainedAt??"");
+  const c=useFallback?null:operational.comparison,cs=Date.parse(c?.obtainedAt??"");
   const compared=c&&Number.isFinite(cs)&&cs<=now+30000&&now-cs<=300000?numericDelay(c.delayMinutes):null;
   const compareConflict=compared!==null&&Math.abs(compared-other)>1;
   const primaryConflict=primary!==null&&Math.abs(primary-other)>1;
-  return {minutes:other,kind:"operational",basis:operational.delayKind,source:operational.source,lastReportedStation:operational.lastReportedStation??null,conflict:compareConflict||primaryConflict,
-   primary:compareConflict?compared:primary,otherSource:compareConflict?c.source:train?.operationalSource??train?.source??"Outra fonte"};
+  return {minutes:other,kind:"operational",basis:report.delayKind,source:report.source,lastReportedStation:report.lastReportedStation??null,conflict:compareConflict||primaryConflict,
+   primary:compareConflict?compared:primary,otherSource:compareConflict?c.source:primarySource??"Outra fonte"};
  }
- return {minutes:primary,kind,source:train?.operationalSource??train?.source??null,conflict:!!train?.delayConflict,primary};
+ return {minutes:primary,kind,source:primary===null?null:primarySource,conflict:primary!==null&&!!train?.delayConflict,primary};
 }
 export function delayLabel(value){
  if(value?.minutes==null)return "Atraso desconhecido";
