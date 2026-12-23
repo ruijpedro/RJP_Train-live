@@ -1,8 +1,8 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.12.51",
-  "url": "https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.12.51.zip",
-  "fallbackUrl": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.51/rjp-train-live-ota-2.12.51.zip",
-  "notes": "OTA 2.12.51 — adaptador Train Status PT preparado, sem alterações no mapa",
-  "checksum": "e2ed22abc5bb946b368d3e2f9e71cf5da57785e34c7dea8469f34db67d472d40"
+  "version": "2.12.52",
+  "url": "https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.12.52.zip",
+  "fallbackUrl": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.12.52/rjp-train-live-ota-2.12.52.zip",
+  "notes": "OTA 2.12.52 — correção de atrasos, horários e previsões",
+  "checksum": "a72a7541a221300058732136b7e28571f4dd4954bd0f6d318476f43fa0578532"
 }
