@@ -1,8 +1,8 @@
 {
   "appId": "pt.rjp.trainlive",
-  "version": "2.13.1",
-  "url": "https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.13.1.zip",
-  "fallbackUrl": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.13.1/rjp-train-live-ota-2.13.1.zip",
-  "notes": "OTA 2.13.1 — modo a bordo sincronizado, pré-avisos e validade do percurso",
-  "checksum": "1cc8295174629e9c3736e490ad3fd8d5a9cf4d943899e816497b26cd3e0f8102"
+  "version": "2.13.2",
+  "url": "https://rjp-train-live-ota.rjpedro.workers.dev/ota/v2.13.2.zip",
+  "fallbackUrl": "https://github.com/ruijpedro/RJP_Train-live/releases/download/ota-v2.13.2/rjp-train-live-ota-2.13.2.zip",
+  "notes": "OTA 2.13.2 — API IP: data, estado operacional, atrasos e supressões",
+  "checksum": "bbe0915dd5460898eed2edfdb33dcae6ceff69cb11352b1df3ab52810ac1b9b4"
 }
