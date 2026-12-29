@@ -5,7 +5,9 @@ import {fetchRemoteJson} from "./native-http.js";
 import {isFreshOperational} from "./operational-quality.js";
 import {createOperationalCache,operationalKey} from "./operational-cache.js";
 
+// Two-minute refresh for a selected service, aligned with the Worker cache.
 const shared=createOperationalCache({
+ ttl:120000,
  lookup:options=>lookupOperationalJourney({...options,transport:fetchRemoteJson,preferCp:true})
 });
 // Poll only journeys deliberately selected by a user, whether the panel is

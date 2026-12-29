@@ -132,6 +132,8 @@ export default function OnboardPanel({session,train,feedReceivedAt,operationalRe
       <div className="onboardEta onboardOperational">
         <span>Atraso: <b className={delayClass(journey.delay)}>{delayLabel(journey.delay)}</b>{journey.delay.source?' · '+journey.delay.source:''}</span>
         <small>Horários e percurso: {journey.source} · {date}{journey.consultedAt?' · consulta '+new Date(journey.consultedAt).toLocaleTimeString('pt-PT',{timeZone:'Europe/Lisbon'}):''}</small>
+        {journey.status&&<small>Estado: {journey.status}</small>}
+        {journey.statusConflict&&<small className="delayUnknown">A IP indica supressão; confirmar com a CP. Pré-aviso suspenso.</small>}
         {!journey.fresh&&<small className="delayUnknown">Sem dados recentes para calcular o pré-aviso.</small>}
         {journey.delay.conflict&&<small className="delayUnknown">Divergência entre fontes; verifica a hora e a origem dos dados.</small>}
       </div>
@@ -139,13 +141,13 @@ export default function OnboardPanel({session,train,feedReceivedAt,operationalRe
         <select value={destination} onChange={e=>setDestination(e.target.value)}>
           <option value="">Escolher estação</option>
           {target.state==='unmatched'&&<option value={destination}>Estação selecionada indisponível na fonte atual</option>}
-          {stations.map(s=><option key={s.key} value={s.value} disabled={s.ambiguous||s.behind}>{s.station}{s.ambiguous?' (ambígua)':s.behind?' (já indicada no percurso)':''}</option>)}
+          {stations.map(s=><option key={s.key} value={s.value} disabled={s.ambiguous||s.behind||s.suppressed}>{s.station}{s.ambiguous?' (ambígua)':s.suppressed?' (suprimida)':s.behind?' (já indicada no percurso)':''}</option>)}
         </select>
       </label>
       {stations.length===0&&<small>Esta fonte não fornece a lista de estações. Podes continuar a acompanhar a localização.</small>}
       {target.state==='unmatched'&&<small className="delayUnknown">A estação não foi identificada sem ambiguidade. O aviso fica suspenso até voltar a estar disponível ou escolheres outra estação.</small>}
       {selected&&<div className="onboardEta">
-        {target.state==='passed'||target.state==='behind'?<span>{target.state==='passed'?'Passagem assinalada pela fonte.':'Estação situada até à última indicação do percurso.'} Pré-aviso suspenso.</span>:<>
+        {target.state==='suspended'?<span>Pré-aviso suspenso devido ao estado operacional indicado.</span>:target.state==='passed'||target.state==='behind'?<span>{target.state==='passed'?'Passagem assinalada pela fonte.':'Estação situada até à última indicação do percurso.'} Pré-aviso suspenso.</span>:<>
         <span>{target.event?.label==='Chegada'?'Chegada prevista':target.event?.label==='Partida'?'Partida prevista':'Horário previsto'}: <b>{target.event?.forecast||'indisponível'}</b></span>
         {target.event?.scheduled&&<small>Programado: {target.event.scheduled}</small>}
         <span>{remaining===null?'Contagem indisponível':`Faltam aproximadamente ${remaining} min`}</span>

@@ -18,8 +18,9 @@ export default function OperationalPanel({number,date,proxyBase,expanded=false,o
   {!current?<small>A consultar fontes operacionais…</small>:!ip?<><small>Sem informação operacional recente. Mantêm-se as restantes fontes.</small>{current.lastGood&&<p className="etaNote">Última consulta utilizável: {new Date(current.lastGood.obtainedAt).toLocaleTimeString("pt-PT",{timeZone:"Europe/Lisbon"})} · {current.lastGood.source} (histórico, não usado como atual).</p>}</>:<>
    <p>{ip.origin||"—"} → {ip.destination||"—"}</p>
    <p>Fonte do percurso: <b>{ip.source}</b></p>
+   {ip.status&&<p>Estado: <b>{ip.status}</b></p>}
    <p>Atraso: <b>{delayLabel(delay)}</b>{delay.source&&<> · {delay.source}</>}</p>
-   {ip.comparison&&<small>IP consultada às {new Date(ip.comparison.obtainedAt).toLocaleTimeString("pt-PT",{timeZone:"Europe/Lisbon"})}: {ip.comparison.delayMinutes==null?"atraso não indicado":ip.comparison.delayMinutes+" min"}{delay.conflict?" · divergência entre fontes":""}. Não são votos independentes.</small>}
+   {ip.comparison&&<small>IP consultada às {new Date(ip.comparison.obtainedAt).toLocaleTimeString("pt-PT",{timeZone:"Europe/Lisbon"})}: {ip.comparison.delayMinutes==null?"atraso não indicado":ip.comparison.delayMinutes+" min"}{ip.comparison.status?" · "+ip.comparison.status:""}{delay.conflict?" · divergência entre fontes":""}. Não são votos independentes.</small>}
    <p>Última estação indicada: {ip.lastReportedStation||"Não indicada"}</p>
    <small>Consultado: {new Date(ip.obtainedAt).toLocaleTimeString("pt-PT",{timeZone:"Europe/Lisbon"})} · informação operacional, não GPS.</small>
    {!onResult&&<JourneyTimeline operational={ip} number={n} date={day} now={Date.now()} delay={delay}/>}

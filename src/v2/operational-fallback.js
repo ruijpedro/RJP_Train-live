@@ -4,7 +4,7 @@ import {lookupOfficialCp} from "./official-cp-lookup.js";
 import {isFreshOperational} from "./operational-quality.js";
 import {numericDelay} from "../delay.js";
 const delayReport=r=>({source:r.source,delayMinutes:r.delayMinutes,delayKind:r.delayKind,
- obtainedAt:r.obtainedAt,lastReportedStation:r.lastReportedStation,number:r.number,date:r.date});
+ obtainedAt:r.obtainedAt,status:r.status,lastReportedStation:r.lastReportedStation,number:r.number,date:r.date});
 // Consult only one requested journey, preserve independent provenance of each
 // field, and never vote or average between potentially correlated sources.
 export async function lookupOperationalJourney(options){

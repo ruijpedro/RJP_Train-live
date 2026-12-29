@@ -113,3 +113,37 @@ test("delay fallback from another feed retains its own source and receipt",()=>{
  assert.equal(d.minutes,7);assert.equal(d.source,"TML");
  assert.equal(v.operationalReceivedAt,now-150000);
 });
+
+test("IP completed service retains explicit passage, not a stale zero delay or ETA",()=>{
+ const report={...ip,status:"Realizado",delayMinutes:null,stops:ip.stops.map(s=>({...s,passed:true}))};
+ const v=view(train,report);
+ assert.equal(v.statusKind,"completed");assert.equal(v.nextIndex,-1);
+ assert.ok(v.stops.every(s=>s.passed&&s.events.every(e=>e.forecast===null&&e.countdown===null)));
+ assert.equal(selectDelay(train,report,{...req,receivedAt:now}).minutes,null);
+});
+test("IP explicit full cancellation with verified date can have an empty itinerary",()=>{
+ const report={...ip,status:"Suprimido",originDateVerified:true,delayMinutes:null,stops:[]};
+ const v=view(train,report);
+ assert.equal(v.official,true);assert.equal(v.statusKind,"cancelled");assert.equal(v.nextIndex,-1);
+ assert.deepEqual(v.stops,[]);
+ assert.equal(selectDelay(train,report,{...req,receivedAt:now}).kind,"operational-inactive");
+});
+test("IP partial cancellation does not invent forecasts or next station",()=>{
+ const report={...ip,status:"Suprimido parcialmente",stops:ip.stops.map((s,i)=>i===1?{...s,observations:"Paragem suprimida"}:s)};
+ const v=view(train,report);
+ assert.equal(v.nextIndex,-1);assert.equal(v.stops[1].suppressed,true);
+ assert.ok(v.stops.every(s=>s.events.every(e=>e.forecast===null&&e.countdown===null)));
+});
+test("explicit stop suppression skips that station without suppressing the whole train",()=>{
+ const report={...ip,stops:ip.stops.map((s,i)=>i===1?{...s,observations:"Paragem suprimida"}:s)};
+ const v=view(train,report);
+ assert.equal(v.nextIndex,2);assert.equal(v.stops[1].events[0].forecast,null);
+ assert.equal(v.stops[2].events[0].forecast,"06:36");
+});
+test("CP retains itinerary when IP reports cancellation, but countdowns are suspended",async()=>{
+ const raw=await lookupOperationalJourney({...req,proxyBase:"https://proxy.example/api",preferCp:true,transport:async url=>url.includes("/cp/")?{...cp,delayMinutes:11}:{...ip,status:"Suprimido",delayMinutes:null}});
+ const v=view(train,raw);
+ assert.equal(v.source,"CP — informação oficial");assert.equal(v.statusConflict,true);
+ assert.equal(v.stops[1].events[0].forecast,"06:28");
+ assert.ok(v.stops.every(s=>s.events.every(e=>e.countdown===null)));
+});

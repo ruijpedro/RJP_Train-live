@@ -106,3 +106,15 @@ test("unqualified observation close to midnight uses receipt day, not the next s
  assert.equal(matchesOnboardSession(session,late,later),true);
  assert.equal(matchesOnboardSession(session,{...late,feedReceivedAt:later},later),false);
 });
+
+test("onboard reminder is suspended if IP reports a suppressed train or stop",()=>{
+ for(const report of [{...ip,status:"Suprimido"},{...ip,status:"Suprimido parcialmente"},{...ip,stops:ip.stops.map((s,i)=>i===1?{...s,observations:"Paragem suprimida"}:s)}]){
+  const j=make(report),target=onboardDestination(j,"guia");
+  assert.equal(target.state,"suspended");assert.equal(onboardReminder(target,60),null);
+ }
+});
+test("onboard reminder suppressed on fresh conflict between CP and IP cancellation",()=>{
+ const journey=make({...cp,comparison:{...identity,source:ip.source,status:"Suprimido",obtainedAt:new Date(now).toISOString()}});
+ assert.equal(journey.statusConflict,true);
+ assert.equal(onboardReminder(onboardDestination(journey,"guia"),60),null);
+});

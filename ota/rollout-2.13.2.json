@@ -1,0 +1,7 @@
+{
+  "version": "2.13.2",
+  "distribution": "all",
+  "compatibility": "native-optional",
+  "feature": "verified-ip-operational-status",
+  "delivery": "r2-primary-github-mirror"
+}

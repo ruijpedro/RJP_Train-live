@@ -1,4 +1,4 @@
-import {isFreshOperational,freshReceipt} from "./v2/operational-quality.js";
+import {isFreshOperational,freshReceipt,statusBlocksPrediction} from "./v2/operational-quality.js";
 // Treat missing and ambiguous units as unknown, never as punctuality.
 export function numericDelay(value){
  if(!["number","string"].includes(typeof value)||(typeof value==="string"&&!/^[+-]?\d+(?:\.\d+)?$/.test(value.trim())))return null;
@@ -44,6 +44,8 @@ export function selectDelay(train,operational,{number,date,now=Date.now(),receiv
  const primarySource=train?.delaySource??train?.operationalSource??train?.source??null;
  const kind=primary===null?"unknown":train?.delayKind??"reported";
  const match=isFreshOperational(operational,{number,date,now});
+ // A completed or suppressed IP service is not a running train with zero delay.
+ if(match&&statusBlocksPrediction(operational))return {minutes:null,kind:"operational-inactive",source:operational.source,conflict:false,primary};
  const fallback=operational?.delayReport;
  const fallbackStamp=Date.parse(fallback?.obtainedAt??"");
  const useFallback=match&&numericDelay(operational.delayMinutes)===null&&
@@ -62,6 +64,7 @@ export function selectDelay(train,operational,{number,date,now=Date.now(),receiv
  return {minutes:primary,kind,source:primary===null?null:primarySource,conflict:primary!==null&&!!train?.delayConflict,primary};
 }
 export function delayLabel(value){
+ if(value?.kind==="operational-inactive")return "Não aplicável ao estado indicado";
  if(value?.minutes==null)return "Atraso desconhecido";
  const n=value.minutes,qualifier=(value.kind==="next-stop-forecast"||value.basis==="next-stop-forecast")?" previstos":value.kind==="operational"?"":" reportados";
  return n>0?("+"+n+" min"+qualifier):n<0?(n+" min"+qualifier):("0 min"+qualifier);

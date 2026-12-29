@@ -175,7 +175,7 @@ export default {
   if(u.pathname.startsWith('/api/ip/trains/')&&request.method==='GET'){
    const parts=u.pathname.split('/').filter(Boolean);
    let req;try{if(parts.length!==5)throw Error('invalid');req=validOperationalLookup(parts[3],parts[4]);}catch{return json({ok:false,error:'Consulta IP inválida'},400)}
-   const cacheKey=new Request(u.origin+'/api/ip/trains/'+req.number+'/'+req.date);
+   const cacheKey=new Request(u.origin+'/api/ip/trains/'+req.number+'/'+req.date+'?normalization=2');
    const cache=typeof caches!=='undefined'?caches.default:null;
    try{const hit=await cache?.match(cacheKey);if(hit)return hit;}catch{}
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);

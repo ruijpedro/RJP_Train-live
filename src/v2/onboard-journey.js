@@ -68,6 +68,7 @@ export function onboardDestination(journey,choice){
  // distinction in the UI and reminder instead of labelling it an arrival.
  const event=arrival?.forecast?arrival:generic?.forecast?generic:departure?.forecast?departure:arrival??generic??departure??null;
  if(station.behind)return {state:station.passed?"passed":"behind",station,event,remaining:null};
+ if(station.suppressed||["cancelled","partial","completed"].includes(journey.statusKind)||journey.statusConflict)return {state:"suspended",station,event,remaining:null};
  return {state:event?.countdown!=null?"forecast":"unavailable",station,event,remaining:event?.countdown??null};
 }
 export function onboardReminder(target,lead){
