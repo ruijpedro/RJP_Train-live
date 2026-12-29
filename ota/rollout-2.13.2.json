@@ -3,5 +3,6 @@
   "distribution": "all",
   "compatibility": "native-optional",
   "feature": "verified-ip-operational-status",
+  "revision": 2,
   "delivery": "r2-primary-github-mirror"
 }

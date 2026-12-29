@@ -60,6 +60,6 @@ test("fallback only after IP routes fail; fail on bad identity",async()=>{
  await assert.rejects(()=>lookupOperationalJourney({...options,transport:async url=>{if(url.includes("/trainstatus/"))return {...source,date:"2026-12-20"};throw Error("IP unavailable")}}));
 });
 test("valid IP responds first, without Train Status query",async()=>{
- const ip={schema:"rjp.ip.operational.v1",number:req.number,date:req.date,hasRealGps:false,stops:[{station:"A"}]};
+ const ip={schema:"rjp.ip.operational.v1",number:req.number,date:req.date,source:"Infraestruturas de Portugal",obtainedAt:new Date(now).toISOString(),hasRealGps:false,stops:[{station:"A"}]};
  let calls=0;assert.deepEqual(await lookupOperationalJourney({...req,proxyBase:"https://proxy.example/api",transport:async()=>{calls++;return ip}}),ip);assert.equal(calls,1);
 });

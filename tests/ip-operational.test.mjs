@@ -55,3 +55,11 @@ test("simulated partial suppression and explicit station observation stay distin
  ]}},req);
  assert.equal(v.statusKind,"partial");assert.equal(v.stops[0].suppressed,true);assert.equal(v.stops[1].suppressed,false);
 });
+
+test("proxy response without IP provenance is rejected and direct query used",async()=>{
+ const urls=[],data=normalizeIpJourney(fixture,req);
+ const v=await lookupIpJourney({...req,proxyBase:"https://example.test/api",transport:async url=>{
+  urls.push(url);return url.includes("example.test")?{...data,source:"Outra fonte"}:fixture;
+ }});
+ assert.equal(v.source,"Infraestruturas de Portugal");assert.equal(urls.length,2);
+});

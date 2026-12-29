@@ -54,6 +54,7 @@ export function normalizeIpJourney(payload,{number,date,now=Date.now()}){
 export async function lookupIpJourney({number,date,transport,proxyBase,now=Date.now(),requireFresh=false}){
  const v=validOperationalLookup(number,date);
  // A deployed proxy can handle browser CORS; direct public query is a fallback.
+ // A proxy result must identify IP, not merely carry the expected schema.
  if(proxyBase){
   try{
    const data=await transport(proxyBase.replace(/\/$/,"")+"/ip/trains/"+v.number+"/"+v.date,{timeoutMs:8000});
